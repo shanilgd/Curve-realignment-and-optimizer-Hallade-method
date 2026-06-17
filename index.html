@@ -13,6 +13,15 @@
     <script src="chart.js"></script>
 </head>
 <body>
+    <!-- Custom Title Bar -->
+    <div id="custom-title-bar">
+        <div class="title-bar-text"><i class="fa-solid fa-road" style="color: #3b82f6; margin-right: 8px;"></i> Railway Curve Realignment</div>
+        <div class="title-bar-controls">
+            <button class="title-bar-btn" id="btn-minimize"><i class="fa-solid fa-minus"></i></button>
+            <button class="title-bar-btn" id="btn-maximize"><i class="fa-regular fa-square"></i></button>
+            <button class="title-bar-btn btn-close" id="btn-close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
     <!-- Glassmorphic Background Globes -->
     <div class="background-globes">
         <div class="globe globe-1"></div>
@@ -94,11 +103,39 @@
                     <div class="card-header">
                         <h2><i class="fa-solid fa-bolt-lightning"></i> Slew Optimizer (SciPy)</h2>
                     </div>
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label for="slew-limit">Maximum Slew Limit (mm):</label>
+                    <div class="card-body">                          <div class="form-group">
+                              <label for="opt-mode">Optimization Mode:</label>
+                              <select id="opt-mode" >
+                                  <option value="l1">Perfect Trapezoid (L1 Norm)</option>
+                                  <option value="l2" selected>Gentle Slew (L2 Norm)</option>
+                                  <option value="hard">Hard Constrained Circular</option>
+                              </select>
+                          </div>
+                          
+                          <div class="form-group hidden" id="hard-constraints-group" style="margin-bottom: 15px;">
+                              <div style="display: flex; gap: 10px; margin-bottom: 10px; align-items: center;">
+                                  <label for="num-compounds" style="margin-bottom: 0;">Number of Compounds:</label>
+                                  <select id="num-compounds" style="width: auto; flex: 1;">
+                                      <option value="1" selected>1</option>
+                                      <option value="2">2</option>
+                                      <option value="3">3</option>
+                                      <option value="4">4</option>
+                                      <option value="5">5</option>
+                                  </select>
+                              </div>
+                              <div id="compound-inputs-container" style="display: flex; flex-direction: column; gap: 8px;">
+                                  <!-- Dynamically populated via JS -->
+                              </div>
+                          </div>
+
+                          <div class="form-group">
+                              <label for="slew-limit">Maximum Slew Limit (mm):</label>
                             <input type="number" id="slew-limit" placeholder="e.g. 30 (Blank = auto)" min="5" max="200">
                         </div>
+                          <div class="form-group" style="margin-top: 10px;">
+                              <label for="max-gradient-input">Max Versine Gradient (mm/stn):</label>
+                              <input type="number" id="max-gradient-input" placeholder="e.g. 10 (Blank = no limit)" min="0" step="1">
+                          </div>
                         <button id="btn-optimize" class="btn success w-100" disabled>
                             <i class="fa-solid fa-wand-magic-sparkles"></i> Run Realignment Optimizer
                         </button>
@@ -106,34 +143,35 @@
                     </div>
                 </section>
 
-                <section class="card stats-card fade-in">
-                    <div class="card-header">
-                        <h2><i class="fa-solid fa-chart-pie"></i> Curve Summary</h2>
-                    </div>
-                    <div class="card-body stats-list">
-                        <div class="stat-item">
-                            <span class="stat-label">Total Stations</span>
-                            <span id="stat-total-stns" class="stat-value">-</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-label">Total Versine</span>
-                            <span id="stat-total-versine" class="stat-value">-</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-label">Max Slew</span>
-                            <span id="stat-max-slew" class="stat-value">-</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-label">Curve Smoothness</span>
-                            <span id="stat-smoothness" class="stat-value">-</span>
-                        </div>
-                    </div>
-                </section>
+                
             </div>
 
             <!-- Table & Plots Section (Right Column) -->
             <div class="right-panel">
                 <!-- Tabs for Right Side (Table vs Charts) -->
+                
+                
+                <section class="card stats-card fade-in">
+                    <div class="card-body">
+                        <div class="stat-item">
+                            <div class="stat-label">Max Slew</div>
+                            <div class="stat-value" id="stat-max-slew">0 mm</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Total Versine</div>
+                            <div class="stat-value" id="stat-total-versine">0 mm</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Total Stations</div>
+                            <div class="stat-value" id="stat-total-stns">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Smoothness</div>
+                            <div class="stat-value" id="stat-smoothness">0</div>
+                        </div>
+                    </div>
+                </section>
+
                 <div class="main-tabs">
                     <button id="tab-table" class="main-tab-btn active"><i class="fa-solid fa-list-check"></i> Alignment Data Grid</button>
                     <button id="tab-charts" class="main-tab-btn"><i class="fa-solid fa-chart-line"></i> Graphical Profiles</button>
@@ -203,6 +241,7 @@
     </div>
 
     <div id="custom-tooltip" class="calc-tooltip"></div>
+    <div id="slew-tooltip" class="slew-tooltip"></div>
     <!-- Script Entry -->
     
 
@@ -297,3 +336,11 @@
 
 </body>
 </html>
+
+
+
+
+
+
+
+

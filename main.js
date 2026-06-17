@@ -1,15 +1,65 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
+const readline = require('readline');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
-const { spawn } = require('child_process');
 const XLSX = require('xlsx');
 
 let mainWindow;
+
+let pythonDaemon = null;
+let currentOptimizationResolve = null;
+
+function startPythonDaemon() {
+    if (pythonDaemon) return;
+    
+    const scriptPath = app.isPackaged ? path.join(process.resourcesPath, 'python_optimizer.py') : path.join(__dirname, 'python_optimizer.py');
+    pythonDaemon = spawn('python', ['-u', scriptPath]);
+    
+    const rl = readline.createInterface({
+        input: pythonDaemon.stdout,
+        terminal: false
+    });
+    
+    rl.on('line', (line) => {
+        if (currentOptimizationResolve) {
+            try {
+                const result = JSON.parse(line.trim());
+                currentOptimizationResolve(result);
+            } catch (err) {
+                currentOptimizationResolve({ success: false, error: 'JSON Parse Error: ' + err.message + ' | Raw output: ' + line });
+            }
+            currentOptimizationResolve = null;
+        }
+    });
+    
+    pythonDaemon.stderr.on('data', (data) => {
+        console.error(`Python Daemon Stderr: ${data}`);
+    });
+    
+    pythonDaemon.on('close', (code) => {
+        console.log(`Python Daemon exited with code ${code}`);
+        pythonDaemon = null;
+        if (currentOptimizationResolve) {
+            currentOptimizationResolve({ success: false, error: `Python daemon crashed (code ${code})` });
+            currentOptimizationResolve = null;
+        }
+    });
+}
+
+function stopPythonDaemon() {
+    if (pythonDaemon) {
+        pythonDaemon.kill();
+        pythonDaemon = null;
+    }
+}
+
 function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1280,
         height: 850,
+        frame: false,
         icon: path.join(__dirname, 'icon.png'),
             webPreferences: {
             nodeIntegration: false,
@@ -23,6 +73,27 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+    startPythonDaemon();
+    
+    // Window control handlers
+    ipcMain.on('window-minimize', () => {
+        if (mainWindow) mainWindow.minimize();
+    });
+    
+    ipcMain.on('window-maximize', () => {
+        if (mainWindow) {
+            if (mainWindow.isMaximized()) {
+                mainWindow.unmaximize();
+            } else {
+                mainWindow.maximize();
+            }
+        }
+    });
+    
+    ipcMain.on('window-close', () => {
+        if (mainWindow) mainWindow.close();
+    });
+
     createWindow();
 
     autoUpdater.checkForUpdatesAndNotify();
@@ -104,38 +175,21 @@ app.on('window-all-closed', function () {
     if (process.platform !== 'darwin') app.quit();
 });
 
-// IPC Handler to run the Python SciPy optimizer
+// IPC Handler to route requests to the persistent Python daemon
 ipcMain.handle('run-optimization', async (event, data) => {
     return new Promise((resolve) => {
-        const scriptPath = app.isPackaged ? path.join(process.resourcesPath, 'python_optimizer.py') : path.join(__dirname, 'python_optimizer.py');
-        const pythonProcess = spawn('python', [scriptPath]);
+        if (!pythonDaemon) {
+            startPythonDaemon();
+        }
         
-        let stdoutData = '';
-        let stderrData = '';
+        if (currentOptimizationResolve) {
+            resolve({ success: false, error: 'Another optimization is currently running. Please wait.' });
+            return;
+        }
         
-        pythonProcess.stdout.on('data', (chunk) => {
-            stdoutData += chunk.toString();
-        });
-        
-        pythonProcess.stderr.on('data', (chunk) => {
-            stderrData += chunk.toString();
-        });
-        
-        pythonProcess.on('close', (code) => {
-            if (code !== 0) {
-                resolve({ success: false, error: `Optimizer process failed (code ${code}). Stderr: ${stderrData}` });
-                return;
-            }
-            try {
-                const result = JSON.parse(stdoutData.trim());
-                resolve(result);
-            } catch (e) {
-                resolve({ success: false, error: `Invalid output from optimizer: ${e.message}. Raw output: ${stdoutData}` });
-            }
-        });
-        
-        pythonProcess.stdin.write(JSON.stringify(data));
-        pythonProcess.stdin.end();
+        currentOptimizationResolve = resolve;
+        pythonDaemon.stdin.write(JSON.stringify(data) + '\n');
+
     });
 });
 

@@ -217,7 +217,7 @@ body {
     color: var(--text-main);
 }
 
-.form-group input {
+.form-group input, .form-group select {
     background: var(--input-bg);
     border: 1px solid var(--input-border);
     border-radius: 6px;
@@ -229,7 +229,7 @@ body {
     transition: border-color 0.2s;
 }
 
-.form-group input:focus {
+.form-group select { width: 100%; margin-bottom: 10px; cursor: pointer; }`n.form-group input:focus, .form-group select:focus {
     border-color: var(--primary);
 }
 
@@ -945,4 +945,241 @@ td:nth-child(9), th:nth-child(9) {
 
 .lock-btn.is-locked:hover {
     background: rgba(244, 63, 94, 0.2);
+}
+
+
+/* Dashboard styles for the relocated stats card */
+.right-panel > .stats-card {
+    margin-bottom: 20px;
+    background: rgba(30, 41, 59, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.right-panel > .stats-card .card-body {
+    flex-direction: row !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    gap: 20px;
+}
+
+.right-panel > .stats-card .stat-item {
+    flex: 1;
+    margin-bottom: 0;
+    border-bottom: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.right-panel > .stats-card .stat-item:last-child {
+    border-right: none;
+}
+
+.right-panel > .stats-card .stat-label {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    margin-bottom: 5px;
+}
+
+.right-panel > .stats-card .stat-value {
+    font-size: 1.5rem;
+    color: #fff;
+    font-weight: 600;
+}
+
+
+#stat-max-slew {
+    cursor: pointer;
+    position: relative;
+    border-bottom: 1px dotted rgba(255, 255, 255, 0.4);
+    transition: color 0.2s ease, border-color 0.2s ease;
+    display: inline-block;
+}
+
+#stat-max-slew:hover {
+    color: #60a5fa !important;
+    border-bottom-color: #60a5fa;
+}
+
+
+/* Custom Title Bar Styles */
+#custom-title-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 38px;
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    -webkit-app-region: drag; /* Allows the user to drag the window by the title bar */
+    user-select: none;
+    z-index: 1000;
+    position: relative;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.title-bar-text {
+    padding-left: 15px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    display: flex;
+    align-items: center;
+    letter-spacing: 0.5px;
+}
+
+.title-bar-controls {
+    display: flex;
+    height: 100%;
+    -webkit-app-region: no-drag; /* Makes buttons clickable */
+}
+
+.title-bar-btn {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    width: 46px;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+    font-size: 14px;
+}
+
+.title-bar-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+}
+
+.title-bar-btn.btn-close:hover {
+    background: #e11d48;
+    color: white;
+}
+
+/* Ensure the app container accounts for the title bar */
+body {
+    overflow: hidden;
+}
+.app-container {
+    height: calc(100vh - 38px); /* Adjust height so it doesn't overflow */
+    overflow-y: auto;
+}
+
+/* Max Slew Tooltip */
+.slew-tooltip {
+    position: fixed;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 14px 18px;
+    color: var(--text-main);
+    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 0 15px rgba(96, 165, 250, 0.1);
+    backdrop-filter: blur(16px);
+    z-index: 10000;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    font-size: 0.85rem;
+    min-width: 260px;
+    max-width: 320px;
+}
+
+.slew-tooltip.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.slew-tooltip h4 {
+    margin: 0 0 8px 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #60a5fa;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 6px;
+}
+
+.slew-tooltip h4 i {
+    color: #3b82f6;
+}
+
+.slew-tooltip .tooltip-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #f43f5e;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.slew-tooltip .tooltip-value span {
+    font-size: 0.8rem;
+    font-weight: normal;
+    color: var(--text-muted);
+}
+
+.slew-tooltip .station-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.slew-tooltip .station-list::-webkit-scrollbar {
+    width: 4px;
+}
+.slew-tooltip .station-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+.slew-tooltip .station-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 2px;
+}
+
+.slew-tooltip .station-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.03);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.slew-tooltip .station-badge {
+    background: rgba(96, 165, 250, 0.1);
+    color: #93c5fd;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.8rem;
+    font-family: monospace;
+}
+
+.slew-tooltip .station-val {
+    font-family: monospace;
+    font-weight: 600;
+}
+
+.slew-tooltip .station-val.positive {
+    color: #34d399;
+}
+
+.slew-tooltip .station-val.negative {
+    color: #f87171;
 }

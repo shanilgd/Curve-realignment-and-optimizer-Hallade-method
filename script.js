@@ -1,3 +1,4 @@
+﻿window.addEventListener('error', function(e) { window.electronAPI.logError(e.message + ' at ' + e.filename + ':' + e.lineno); });
 // Global data structure
 let curveData = [];
 
@@ -65,6 +66,8 @@ function initCharts() {
                     backgroundColor: 'rgba(248, 113, 113, 0.1)',
                     borderWidth: 2,
                     tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 6,
                     fill: false
                 },
                 {
@@ -74,6 +77,8 @@ function initCharts() {
                     backgroundColor: 'rgba(96, 165, 250, 0.1)',
                     borderWidth: 3,
                     tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 6,
                     fill: false
                 }
             ]
@@ -110,6 +115,8 @@ function initCharts() {
                     backgroundColor: 'rgba(59, 130, 246, 0.1)',
                     borderWidth: 3,
                     tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 6,
                     fill: true
                 }
             ]
@@ -180,7 +187,10 @@ async function handleExcelImport() {
         curveData = result.data.map(row => ({
             stn: row.stn,
             exg: row.exg,
-            pro: row.pro
+            pro: row.pro,
+            maxIn: row.maxIn,
+            maxOut: row.maxOut,
+            locked: row.locked
         }));
         
         recalculate();
@@ -241,7 +251,38 @@ btnOptimize.addEventListener('click', async () => {
     const max_slew_in = curveData.map(r => (r.maxIn === '' || r.maxIn === undefined || r.maxIn === null) ? null : parseFloat(r.maxIn));
     const max_slew_out = curveData.map(r => (r.maxOut === '' || r.maxOut === undefined || r.maxOut === null) ? null : parseFloat(r.maxOut));
     const locked_versines = curveData.map(r => r.locked ? r.pro : null);
-    const response = await window.electronAPI.runOptimization({ stns, v_ex, max_slew_in, max_slew_out, slew_limit: slewLimit, locked_versines: locked_versines });
+    const optModeEl = document.getElementById('opt-mode');
+    const optMode = optModeEl ? optModeEl.value : 'l2';
+    const maxGradInput = document.getElementById("max-gradient-input");
+    const maxGradient = (maxGradInput && maxGradInput.value) ? parseFloat(maxGradInput.value) : null;
+    
+    let payload = { 
+        stns, v_ex, max_slew_in, max_slew_out, 
+        slew_limit: slewLimit, 
+        locked_versines: locked_versines,
+        max_gradient: maxGradient,
+        mode: optMode
+    };
+
+    if (optMode === 'hard') {
+        let circ_ranges = [];
+        const numCompoundsEl = document.getElementById('num-compounds');
+        const numCompounds = numCompoundsEl ? parseInt(numCompoundsEl.value) : 1;
+        for (let i = 0; i < numCompounds; i++) {
+            const hStart = document.getElementById(`hard-start-input-${i}`);
+            const hEnd = document.getElementById(`hard-end-input-${i}`);
+            if (hStart && hEnd && hStart.value.trim() !== '' && hEnd.value.trim() !== '') {
+                const sIdx = curveData.findIndex(r => r.stn == hStart.value.trim());
+                const eIdx = curveData.findIndex(r => r.stn == hEnd.value.trim());
+                if (sIdx !== -1 && eIdx !== -1 && sIdx < eIdx) {
+                    circ_ranges.push([sIdx, eIdx]);
+                }
+            }
+        }
+        payload.circ_ranges = circ_ranges;
+    }
+
+    const response = await window.electronAPI.runOptimization(payload);
     btnOptimize.disabled = false;
     
     if (response.success) {
@@ -254,7 +295,18 @@ btnOptimize.addEventListener('click', async () => {
         renderTable();
         updateCharts();
         
-        let msg = `Optimization successful! Max Slew: ${response.max_slew.toFixed(1)} mm.`;
+        const slews = curveData.map(r => r.corrSlew);
+        const maxSlewStr = Math.round(Math.max(...slews.map(Math.abs)));
+        
+        const maxSlewEl = document.getElementById('stat-max-slew');
+        if (maxSlewEl) {
+            maxSlewEl.textContent = maxSlewStr + " mm";
+        }
+        document.getElementById('stat-total-versine').textContent = curveData.reduce((s, r) => s + r.exg, 0) + " mm";
+        document.getElementById('stat-smoothness').textContent = response.smoothness !== undefined ? response.smoothness.toFixed(2) : "N/A";
+        document.getElementById('stat-total-stns').textContent = curveData.length;
+
+        let msg = `Optimization successful! Max Slew: ${maxSlewStr} mm.`;
         if (response.warning) {
             msg += ` Note: ${response.warning}`;
             showStatus(msg, "warning");
@@ -273,10 +325,10 @@ btnClear.addEventListener('click', () => {
     btnOptimize.disabled = true;
     btnExportExcel.disabled = true;
     
-    statTotalStns.textContent = "-";
-    statTotalVersine.textContent = "-";
-    statMaxSlew.textContent = "-";
-    statSmoothness.textContent = "-";
+    if (statTotalStns) statTotalStns.textContent = "-";
+    if (statTotalVersine) statTotalVersine.textContent = "-";
+    if (statMaxSlew) statMaxSlew.textContent = "-";
+    if (statSmoothness) statSmoothness.textContent = "-";
     
     if (chartVersines) {
         chartVersines.data.labels = [];
@@ -322,18 +374,27 @@ function recalculate() {
     });
     
     // Update Stats
-    statTotalStns.textContent = N;
-    
-    const sumExg = curveData.reduce((s, r) => s + r.exg, 0);
-    const sumPro = curveData.reduce((s, r) => s + r.pro, 0);
-    statTotalVersine.textContent = `${sumExg} mm`;
-    if (totalExgEl) totalExgEl.textContent = sumExg;
-    if (totalProEl) totalProEl.textContent = sumPro;
+    if (totalExgEl) {
+        const sumExg = curveData.reduce((s, r) => s + r.exg, 0);
+        totalExgEl.textContent = sumExg;
+    }
+    if (totalProEl) {
+        const sumPro = curveData.reduce((s, r) => s + r.pro, 0);
+        totalProEl.textContent = sumPro;
+    }
     
     const maxS = Math.max(...curveData.map(r => Math.abs(r.corrSlew)));
-    statMaxSlew.textContent = `${maxS.toFixed(1)} mm`;
+    const maxSlewEl = document.getElementById('stat-max-slew');
+    if (maxSlewEl) {
+        maxSlewEl.textContent = Math.round(maxS) + " mm";
+    }
     
-    // Smoothness (normalized average of squared second differences of proposed)
+    const totalVersineEl = document.getElementById('stat-total-versine');
+    if (totalVersineEl) totalVersineEl.textContent = curveData.reduce((s, r) => s + r.exg, 0) + " mm";
+    
+    const totalStnsEl2 = document.getElementById('stat-total-stns');
+    if (totalStnsEl2) totalStnsEl2.textContent = N;
+    
     let smoothVal = 0;
     let count = 0;
     for (let i = 2; i < N; i++) {
@@ -342,7 +403,8 @@ function recalculate() {
         count++;
     }
     const avgSmoothness = count > 0 ? (smoothVal / count) : 0;
-    statSmoothness.textContent = avgSmoothness.toFixed(2);
+    const smoothnessEl = document.getElementById('stat-smoothness');
+    if (smoothnessEl) smoothnessEl.textContent = avgSmoothness.toFixed(2);
 }
 
 // Render Table rows
@@ -378,7 +440,7 @@ function renderTable() {
             <td class="text-center hover-cell" data-idx="${idx}" data-col="F">${row.secondSum}</td>
             <td class="text-center hover-cell" data-idx="${idx}" data-col="G">${row.rawSlew.toFixed(1)}</td>
             <td class="text-center hover-cell" data-idx="${idx}" data-col="H">${row.linCorr.toFixed(1)}</td>
-            <td class="text-center hover-cell ${slewClass}" data-idx="${idx}" data-col="I">${row.corrSlew.toFixed(1)}</td>
+            <td class="text-center hover-cell ${slewClass}" data-idx="${idx}" data-col="I">${row.corrSlew.toFixed(0)}</td>
         `;
         
         tableBody.appendChild(tr);
@@ -448,7 +510,7 @@ function updateRowValues(idx) {
         tr.children[8].textContent = row.rawSlew.toFixed(1);
         tr.children[9].textContent = row.linCorr.toFixed(1);
         tr.children[10].className = `text-center hover-cell ${slewClass}`;
-        tr.children[10].textContent = row.corrSlew.toFixed(1);
+        tr.children[10].textContent = row.corrSlew.toFixed(0);
     });
 }
 
@@ -582,6 +644,85 @@ tableBody.addEventListener('mouseout', (e) => {
         tooltip.classList.remove('visible');
     }
 });
+
+// Custom Slew Tooltip Logic
+const slewTooltip = document.getElementById('slew-tooltip');
+if (statMaxSlew && slewTooltip) {
+    statMaxSlew.addEventListener('mouseenter', () => {
+        if (!curveData || curveData.length === 0) return;
+        
+        // Find maximum absolute slew
+        const slews = curveData.map(r => Math.abs(r.corrSlew || 0));
+        if (slews.length === 0) return;
+        const maxS = Math.max(...slews);
+        const roundedMax = Math.round(maxS);
+        
+        if (roundedMax === 0) return;
+        
+        // Find stations matching the max absolute slew (rounded)
+        const matchingStations = curveData.filter(r => Math.round(Math.abs(r.corrSlew || 0)) === roundedMax);
+        if (matchingStations.length === 0) return;
+        
+        // Generate station list HTML
+        let stationListHtml = '';
+        matchingStations.forEach(stn => {
+            const val = stn.corrSlew || 0;
+            const sign = val >= 0 ? '+' : '';
+            const valClass = val >= 0 ? 'positive' : 'negative';
+            stationListHtml += `
+                <div class="station-item">
+                    <span class="station-badge">Stn ${stn.stn}</span>
+                    <span class="station-val ${valClass}">${sign}${val.toFixed(1)} mm</span>
+                </div>
+            `;
+        });
+        
+        slewTooltip.innerHTML = `
+            <h4><i class="fa-solid fa-location-dot"></i> Max Slew Stations</h4>
+            <div class="tooltip-value">${roundedMax} <span>mm (max)</span></div>
+            <div class="station-list">
+                ${stationListHtml}
+            </div>
+        `;
+        
+        // Position tooltip
+        const rect = statMaxSlew.getBoundingClientRect();
+        
+        // Center horizontally above the element
+        let left = rect.left + window.scrollX + (rect.width / 2) - 130; // 130 is half of 260px (min-width)
+        let top = rect.top + window.scrollY - 150; // estimate height, adjust below if needed
+        
+        // Adjust bounds
+        if (left < 10) left = 10;
+        if (left + 270 > window.innerWidth) left = window.innerWidth - 275;
+        
+        // If it goes above the viewport, show it below instead
+        if (top < window.scrollY + 10) {
+            top = rect.bottom + window.scrollY + 15;
+        }
+        
+        slewTooltip.style.left = `${left}px`;
+        slewTooltip.style.top = `${top}px`;
+        slewTooltip.classList.add('visible');
+        
+        // Recalculate exact position after rendering to account for actual offsetHeight
+        setTimeout(() => {
+            if (slewTooltip.classList.contains('visible')) {
+                const actualHeight = slewTooltip.offsetHeight;
+                let finalTop = rect.top + window.scrollY - actualHeight - 12;
+                if (finalTop < window.scrollY + 10) {
+                    finalTop = rect.bottom + window.scrollY + 12;
+                }
+                slewTooltip.style.top = `${finalTop}px`;
+            }
+        }, 0);
+    });
+    
+    statMaxSlew.addEventListener('mouseleave', () => {
+        slewTooltip.classList.remove('visible');
+    });
+}
+
 
 
   // Check for Updates
@@ -722,4 +863,84 @@ window.electronAPI.onUpdateError((err) => {
         btn.disabled = false;
     }
     showToast("Update error: " + err, "error");
+});
+
+
+// Opt mode event listener
+const optModeSelect = document.getElementById('opt-mode');
+const hardConstraintsGroup = document.getElementById('hard-constraints-group');
+if (optModeSelect && hardConstraintsGroup) {
+    optModeSelect.addEventListener('change', () => {
+        if (optModeSelect.value === 'hard') {
+            hardConstraintsGroup.classList.remove('hidden');
+            renderCompoundInputs();
+        } else {
+            hardConstraintsGroup.classList.add('hidden');
+        }
+    });
+}
+
+function renderCompoundInputs() {
+    const container = document.getElementById('compound-inputs-container');
+    if(!container) return;
+    const numEl = document.getElementById('num-compounds');
+    const num = numEl ? parseInt(numEl.value) : 1;
+    container.innerHTML = '';
+    
+    for (let i = 0; i < num; i++) {
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.gap = '10px';
+        row.innerHTML = `
+            <div style="flex: 1;">
+                <label style="font-size: 0.8rem; margin-bottom: 2px;">Start Stn (C${i+1}):</label>
+                <input type="text" id="hard-start-input-${i}" placeholder="e.g. 5" style="width: 100%; box-sizing: border-box; min-width: 0;">
+            </div>
+            <div style="flex: 1;">
+                <label style="font-size: 0.8rem; margin-bottom: 2px;">End Stn (C${i+1}):</label>
+                <input type="text" id="hard-end-input-${i}" placeholder="e.g. 15" style="width: 100%; box-sizing: border-box; min-width: 0;">
+            </div>
+        `;
+        container.appendChild(row);
+    }
+}
+
+const numCompoundsEl = document.getElementById('num-compounds');
+if(numCompoundsEl) {
+    numCompoundsEl.addEventListener('change', renderCompoundInputs);
+}
+
+
+
+
+
+
+
+
+
+
+
+// Custom Title Bar Controls
+document.addEventListener('DOMContentLoaded', () => {
+    const btnMinimize = document.getElementById('btn-minimize');
+    const btnMaximize = document.getElementById('btn-maximize');
+    const btnClose = document.getElementById('btn-close');
+
+    if (btnMinimize && window.electronAPI && window.electronAPI.windowMinimize) {
+        btnMinimize.addEventListener('click', () => {
+            window.electronAPI.windowMinimize();
+        });
+    }
+
+    if (btnMaximize && window.electronAPI && window.electronAPI.windowMaximize) {
+        btnMaximize.addEventListener('click', () => {
+            window.electronAPI.windowMaximize();
+        });
+    }
+
+    if (btnClose && window.electronAPI && window.electronAPI.windowClose) {
+        btnClose.addEventListener('click', () => {
+            window.electronAPI.windowClose();
+        });
+    }
 });
