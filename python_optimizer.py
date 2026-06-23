@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 
 import json
 import numpy as np
@@ -210,12 +210,14 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
         # Apply sparse max slew limits directly to bounds of S
         for i in range(N):
             stn_limit = test_limit if test_limit is not None else 9999.0
-            if i < len(max_slew_in) and max_slew_in[i] is not None:
-                stn_limit = float(max_slew_in[i])
-            if i < len(max_slew_out) and max_slew_out[i] is not None:
-                stn_limit = float(max_slew_out[i])
-                
-            test_bounds[idx_S + i] = (-stn_limit / 2.0, stn_limit / 2.0)
+            l_in = float(max_slew_in[i]) if (i < len(max_slew_in) and max_slew_in[i] is not None) else stn_limit
+            l_out = float(max_slew_out[i]) if (i < len(max_slew_out) and max_slew_out[i] is not None) else stn_limit
+            
+            is_rh = (v_ex[i] >= 0)
+            slew_lower = -l_in if is_rh else -l_out
+            slew_upper = l_out if is_rh else l_in
+            
+            test_bounds[idx_S + i] = (-slew_upper / 2.0, -slew_lower / 2.0)
             
         # Enforce global closure on the final bounds
         test_bounds[idx_S + N - 1] = (0, 0)
@@ -237,8 +239,6 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     current_x = np.zeros(N)
     current_x[active_indices] = res.x[:n_active]
     
-    current_x = round_preserving_both_sums(current_x, v_ex, active_indices)
-    
     M_slew = calc_slew_matrix(N)
     final_slew = M_slew @ (current_x - v_ex)
     final_max_slew = np.max(np.abs(final_slew))
@@ -246,7 +246,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
 
     return {
         "success": True,
-        "v_pro": [int(x) for x in current_x],
+        "v_pro": [round(float(x), 4) for x in current_x],
         "slew": [float(x) for x in np.round(final_slew, 2)],
         "max_slew": float(final_max_slew),
         "smoothness": round(smoothness_val, 2),
@@ -255,14 +255,24 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
 
 
 
-def round_preserving_both_sums(x_float, v_ex, active_indices):
-    N = len(x_float)
-    x_int = np.round(x_float).astype(int)
-    target_sum = int(np.sum(v_ex))
-    weights = np.arange(N, 0, -1)
-    target_wsum = int(np.sum(weights * v_ex))
+def round_preserving_both_sums(vFloat, vEx, active_indices, max_swap_dist=10):
+    N = len(vFloat)
     
-    for _ in range(200):
+    # 1. Dithering (Error-diffusion rounding) to prevent systematic bias on flat plateaus
+    x_int = np.zeros(N, dtype=int)
+    cumErr = 0.0
+    for i in range(N):
+        val = vFloat[i] + cumErr
+        rounded = int(np.round(val))
+        cumErr = val - rounded
+        x_int[i] = rounded
+        
+    target_sum = int(np.sum(vEx))
+    weights = np.arange(N, 0, -1)
+    target_wsum = int(np.sum(weights * vEx))
+    
+    # 2. Local-Swap rounding loop to balance sum and weighted sum without ballooning slew
+    for iter_idx in range(1000):
         current_sum = int(np.sum(x_int))
         current_wsum = int(np.sum(weights * x_int))
         diff_sum = target_sum - current_sum
@@ -271,7 +281,7 @@ def round_preserving_both_sums(x_float, v_ex, active_indices):
         if diff_sum == 0 and diff_wsum == 0:
             break
             
-        error = x_float - x_int
+        error = vFloat - x_int
         if diff_sum != 0:
             step = 1 if diff_sum > 0 else -1
             if step == 1:
@@ -286,20 +296,131 @@ def round_preserving_both_sums(x_float, v_ex, active_indices):
             best_pair = None
             best_score = -np.inf
             for i in active_indices:
-                for j in active_indices:
-                    if i == j: continue
-                    w_change = j - i
-                    if np.sign(w_change) != np.sign(diff_wsum):
-                        continue
-                    score = error[i] - error[j]
-                    if score > best_score:
-                        best_score = score
-                        best_pair = (i, j)
+                for dist in range(1, max_swap_dist + 1):
+                    for j in [i + dist, i - dist]:
+                        if j not in active_indices:
+                            continue
+                        w_change = j - i
+                        if np.sign(w_change) != np.sign(diff_wsum):
+                            continue
+                        
+                        step_size = abs(w_change)
+                        remaining = abs(diff_wsum) - step_size
+                        if remaining < 0:
+                            continue
+                            
+                        score = step_size + 0.1 * (error[i] - error[j])
+                        if score > best_score:
+                            best_score = score
+                            best_pair = (i, j)
+            
             if best_pair:
                 i, j = best_pair
                 x_int[i] += 1
                 x_int[j] -= 1
+            else:
+                # Local fallback
+                fallback_pair = None
+                best_reduction = 0
+                for i in active_indices:
+                    for dist in range(1, max_swap_dist + 1):
+                        for j in [i + dist, i - dist]:
+                            if j not in active_indices:
+                                continue
+                            w_change = j - i
+                            if np.sign(w_change) != np.sign(diff_wsum):
+                                continue
+                            reduction = abs(diff_wsum) - abs(diff_wsum - w_change)
+                            if reduction > best_reduction:
+                                best_reduction = reduction
+                                fallback_pair = (i, j)
+                if fallback_pair:
+                    i, j = fallback_pair
+                    x_int[i] += 1
+                    x_int[j] -= 1
+                else:
+                    break
     return x_int
+
+def refine_integer_solution(x_int, v_ex, active_indices, M_slew, max_iterations=1000):
+    N = len(x_int)
+    
+    def calc_max_slew(x):
+        slew = M_slew @ (x - v_ex)
+        return np.max(np.abs(slew))
+        
+    current_x = x_int.copy()
+    current_slew = calc_max_slew(current_x)
+    
+    improved = True
+    iteration = 0
+    while improved and iteration < max_iterations:
+        improved = False
+        iteration += 1
+        
+        # 1. Try 4-station swaps
+        for i in active_indices[:-1]:
+            for j in active_indices[:-1]:
+                if abs(i - j) < 2:
+                    continue
+                test_x = current_x.copy()
+                test_x[i] += 1
+                test_x[i+1] -= 1
+                test_x[j] -= 1
+                test_x[j+1] += 1
+                
+                invalid = False
+                for idx in [i, i+1, j, j+1]:
+                    lim = (0, 300) if v_ex[idx] >= 0 else (-300, 0)
+                    if not (lim[0] <= test_x[idx] <= lim[1]):
+                        invalid = True
+                        break
+                if invalid:
+                    continue
+                    
+                test_slew = calc_max_slew(test_x)
+                if test_slew < current_slew - 0.01:
+                    current_x = test_x
+                    current_slew = test_slew
+                    improved = True
+                    break
+            if improved:
+                break
+                
+        if improved:
+            continue
+            
+        # 2. Try 3-station swaps
+        for i in active_indices:
+            for k in active_indices:
+                if i >= k or (i + k) % 2 != 0:
+                    continue
+                j = (i + k) // 2
+                
+                test_x = current_x.copy()
+                test_x[i] += 1
+                test_x[j] -= 2
+                test_x[k] += 1
+                
+                invalid = False
+                for idx in [i, j, k]:
+                    lim = (0, 300) if v_ex[idx] >= 0 else (-300, 0)
+                    if not (lim[0] <= test_x[idx] <= lim[1]):
+                        invalid = True
+                        break
+                if invalid:
+                    continue
+                    
+                test_slew = calc_max_slew(test_x)
+                if test_slew < current_slew - 0.01:
+                    current_x = test_x
+                    current_slew = test_slew
+                    improved = True
+                    break
+            if improved:
+                break
+                
+    return current_x
 
 def solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z):
     M_slew = calc_slew_matrix(N)
@@ -362,15 +483,24 @@ def solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex
     def solve_for_limit(limit):
         cons = list(constraints)
         
-        fback = limit if limit is not None else 9999.0
-        l_in_arr = np.array([abs(float(limit_in[i])) if i < len(limit_in) and limit_in[i] is not None else fback for i in range(N)])
-        l_out_arr = np.array([abs(float(limit_out[i])) if i < len(limit_out) and limit_out[i] is not None else fback for i in range(N)])
+        # Exact limits (no safety margins)
+        eff_limit = limit if limit is not None else None
+        fback = eff_limit if eff_limit is not None else 9999.0
         
+        slew_lower_arr = np.zeros(N)
+        slew_upper_arr = np.zeros(N)
+        for i in range(N):
+            l_in = abs(float(limit_in[i])) if (i < len(limit_in) and limit_in[i] is not None) else fback
+            l_out = abs(float(limit_out[i])) if (i < len(limit_out) and limit_out[i] is not None) else fback
+            is_rh = (v_ex[i] >= 0)
+            slew_lower_arr[i] = -l_in if is_rh else -l_out
+            slew_upper_arr[i] = l_out if is_rh else l_in
+            
         M_slew_active = M_slew @ Z
         base_slew = - (M_slew @ v_ex)
         
-        def slew_constraint_upper(x_active): return l_out_arr - (M_slew_active @ x_active + base_slew)
-        def slew_constraint_lower(x_active): return (M_slew_active @ x_active + base_slew) + l_in_arr
+        def slew_constraint_upper(x_active): return slew_upper_arr - (M_slew_active @ x_active + base_slew)
+        def slew_constraint_lower(x_active): return (M_slew_active @ x_active + base_slew) - slew_lower_arr
         
         if limit is not None or any(x is not None for x in limit_in) or any(x is not None for x in limit_out):
             cons.append({'type': 'ineq', 'fun': slew_constraint_upper})
@@ -391,10 +521,9 @@ def solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex
         return minimize(objective, x0_active, method='SLSQP', bounds=bounds, constraints=cons, jac=obj_jac, options=opts)
         
     def evaluate_result(res_obj):
-        """Round a continuous SLSQP result and compute actual post-rounding max slew."""
+        """Compute slew profile and max slew directly from continuous float result (no integer rounding)."""
         test_x = np.zeros(N)
         test_x[active_indices] = res_obj.x
-        test_x = round_preserving_both_sums(test_x, v_ex, active_indices)
         test_slew = M_slew @ (test_x - v_ex)
         test_max_slew = np.max(np.abs(test_slew))
         test_smooth = np.sum(np.abs(np.diff(test_x)))
@@ -452,7 +581,7 @@ def solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex
 
     return {
         "success": True,
-        "v_pro": [int(x) for x in current_x],
+        "v_pro": [round(float(x), 4) for x in current_x],
         "slew": [float(x) for x in np.round(final_slew, 2)],
         "max_slew": float(final_max_slew),
         "smoothness": round(smoothness_val, 2),

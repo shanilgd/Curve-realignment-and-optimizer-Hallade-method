@@ -1,4 +1,4 @@
-﻿window.addEventListener('error', function(e) { window.electronAPI.logError(e.message + ' at ' + e.filename + ':' + e.lineno); });
+window.addEventListener('error', function(e) { window.electronAPI.logError(e.message + ' at ' + e.filename + ':' + e.lineno); });
 // Global data structure
 let curveData = [];
 
@@ -347,6 +347,16 @@ btnClear.addEventListener('click', () => {
 });
 
 // Slew Math Recalculation (Exactly matches Excel)
+function getSlewDirection(slew, exg) {
+    if (Math.abs(slew) < 0.05) return "";
+    const isRH = (exg >= 0);
+    if (slew < 0) {
+        return isRH ? "R" : "L";
+    } else {
+        return isRH ? "L" : "R";
+    }
+}
+
 function recalculate() {
     const N = curveData.length;
     if (N === 0) return;
@@ -369,18 +379,25 @@ function recalculate() {
     const lastRawSlew = curveData[N-1].rawSlew;
     
     curveData.forEach((row, idx) => {
-        row.linCorr = Number((lastRawSlew * idx / (N - 1)).toFixed(1));
-        row.corrSlew = Number((row.rawSlew - row.linCorr).toFixed(1));
+        row.linCorr = lastRawSlew * idx / (N - 1);
+        row.corrSlew = row.rawSlew - row.linCorr;
+        
+        // Flip sign for Left Hand curve stations to make Negative = Inward, Positive = Outward
+        if (row.exg < 0) {
+            row.rawSlew = -row.rawSlew;
+            row.linCorr = -row.linCorr;
+            row.corrSlew = -row.corrSlew;
+        }
     });
     
     // Update Stats
     if (totalExgEl) {
         const sumExg = curveData.reduce((s, r) => s + r.exg, 0);
-        totalExgEl.textContent = sumExg;
+        totalExgEl.textContent = sumExg.toFixed(2);
     }
     if (totalProEl) {
         const sumPro = curveData.reduce((s, r) => s + r.pro, 0);
-        totalProEl.textContent = sumPro;
+        totalProEl.textContent = sumPro.toFixed(2);
     }
     
     const maxS = Math.max(...curveData.map(r => Math.abs(r.corrSlew)));
@@ -422,25 +439,30 @@ function renderTable() {
         if (row.corrSlew > 0.05) slewClass = 'slew-positive';
         else if (row.corrSlew < -0.05) slewClass = 'slew-negative';
         
+        const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
+        const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
+        const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+        
         tr.innerHTML = `
             <td>${row.stn}</td>
-            <td><input type="number" class="cell-input cell-exg" data-idx="${idx}" value="${row.exg !== undefined && row.exg !== null ? row.exg : ''}" placeholder="0"></td>
+            <td><input type="number" step="any" class="cell-input cell-exg" data-idx="${idx}" value="${row.exg !== undefined && row.exg !== null ? (typeof row.exg === 'number' ? row.exg.toFixed(2) : row.exg) : ''}" placeholder="0.00"></td>
             <td>
                   <div class="input-wrapper">
-                      <input type="number" class="cell-input cell-pro proposed-input ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" value="${row.pro !== undefined && row.pro !== null ? row.pro : ''}" placeholder="0">
+                      <input type="number" step="any" class="cell-input cell-pro proposed-input ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" value="${row.pro !== undefined && row.pro !== null ? (typeof row.pro === 'number' ? row.pro.toFixed(2) : row.pro) : ''}" placeholder="0.00">
                       <button class="lock-btn ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" title="Toggle lock">
                           <i class="fa-solid ${row.locked ? 'fa-lock' : 'fa-lock-open'}"></i>
                       </button>
                   </div>
               </td>
-            <td><input type="number" class="cell-input cell-max-in" data-idx="${idx}" placeholder="-" value="${row.maxIn !== undefined ? row.maxIn : ''}"></td>
-            <td><input type="number" class="cell-input cell-max-out" data-idx="${idx}" placeholder="-" value="${row.maxOut !== undefined ? row.maxOut : ''}"></td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="D">${row.diff}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="E">${row.firstSum}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="F">${row.secondSum}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="G">${row.rawSlew.toFixed(1)}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="H">${row.linCorr.toFixed(1)}</td>
-            <td class="text-center hover-cell ${slewClass}" data-idx="${idx}" data-col="I">${row.corrSlew.toFixed(0)}</td>
+            <td><input type="number" step="any" class="cell-input cell-max-in" data-idx="${idx}" placeholder="-" value="${row.maxIn !== undefined ? row.maxIn : ''}"></td>
+            <td><input type="number" step="any" class="cell-input cell-max-out" data-idx="${idx}" placeholder="-" value="${row.maxOut !== undefined ? row.maxOut : ''}"></td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="D">${row.diff.toFixed(2)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="E">${row.firstSum.toFixed(2)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="F">${row.secondSum.toFixed(2)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="G">${rawSlewText}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="H">${row.linCorr.toFixed(0)}</td>
+            <td class="text-center hover-cell ${slewClass}" data-idx="${idx}" data-col="I">${corrSlewText}</td>
         `;
         
         tableBody.appendChild(tr);
@@ -450,7 +472,7 @@ function renderTable() {
     document.querySelectorAll('.cell-exg').forEach(input => {
         input.addEventListener('change', (e) => {
             const idx = parseInt(e.target.dataset.idx);
-            curveData[idx].exg = parseInt(e.target.value) || 0;
+            curveData[idx].exg = parseFloat(e.target.value) || 0;
             recalculate();
             updateRowValues(idx);
             updateCharts();
@@ -460,7 +482,7 @@ function renderTable() {
     document.querySelectorAll('.cell-pro').forEach(input => {
         input.addEventListener('change', (e) => {
             const idx = parseInt(e.target.dataset.idx);
-            curveData[idx].pro = parseInt(e.target.value) || 0;
+            curveData[idx].pro = parseFloat(e.target.value) || 0;
             recalculate();
             updateRowValues(idx);
             updateCharts();
@@ -504,13 +526,18 @@ function updateRowValues(idx) {
         if (row.corrSlew > 0.05) slewClass = 'slew-positive';
         else if (row.corrSlew < -0.05) slewClass = 'slew-negative';
         
-        tr.children[5].textContent = row.diff;
-        tr.children[6].textContent = row.firstSum;
-        tr.children[7].textContent = row.secondSum;
-        tr.children[8].textContent = row.rawSlew.toFixed(1);
-        tr.children[9].textContent = row.linCorr.toFixed(1);
+        const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
+        const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
+        const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+        
+        tr.children[5].textContent = row.diff.toFixed(2);
+        tr.children[6].textContent = row.firstSum.toFixed(2);
+        tr.children[7].textContent = row.secondSum.toFixed(2);
+        tr.children[8].textContent = rawSlewText;
+        tr.children[9].textContent = row.linCorr.toFixed(0);
         tr.children[10].className = `text-center hover-cell ${slewClass}`;
-        tr.children[10].textContent = row.corrSlew.toFixed(0);
+        tr.children[10].textContent = corrSlewText;
     });
 }
 
@@ -585,36 +612,42 @@ tableBody.addEventListener('mouseover', (e) => {
         if (col === 'D') {
             title = 'Difference (D)';
             formula = 'D = Proposed (C) - Existing (B)';
-            calc = `D = ${row.pro} - ${row.exg}`;
-            result = row.diff;
+            calc = `D = ${row.pro.toFixed(2)} - ${row.exg.toFixed(2)}`;
+            result = row.diff.toFixed(2);
         } else if (col === 'E') {
             title = 'First Sum (E)';
             formula = 'E = Prev First Sum + Diff (D)';
             const prevE = idx === 0 ? 0 : curveData[idx-1].firstSum;
-            calc = `E = ${prevE} + ${row.diff}`;
-            result = row.firstSum;
+            calc = `E = ${prevE.toFixed(2)} + ${row.diff.toFixed(2)}`;
+            result = row.firstSum.toFixed(2);
         } else if (col === 'F') {
             title = 'Second Sum (F)';
             formula = 'F = Prev Second Sum + First Sum (E)';
             const prevF = idx === 0 ? 0 : curveData[idx-1].secondSum;
-            calc = `F = ${prevF} + ${row.firstSum}`;
-            result = row.secondSum;
+            calc = `F = ${prevF.toFixed(2)} + ${row.firstSum.toFixed(2)}`;
+            result = row.secondSum.toFixed(2);
         } else if (col === 'G') {
             title = 'Raw Slew (G)';
-            formula = 'G = -2 &times; Second Sum (F)';
-            calc = `G = -2 &times; ${row.secondSum}`;
-            result = row.rawSlew.toFixed(1);
+            const isLH = (row.exg < 0);
+            formula = isLH ? 'G = 2 &times; Second Sum (F) (LH Curve - Sign Flipped)' : 'G = -2 &times; Second Sum (F) (RH Curve)';
+            calc = isLH ? `G = 2 &times; ${row.secondSum.toFixed(2)}` : `G = -2 &times; ${row.secondSum.toFixed(2)}`;
+            const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
+            result = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
         } else if (col === 'H') {
             title = 'Linear Correction (H)';
-            formula = 'H = Final Raw Slew &times; (Current Index / Total Intervals)';
+            const isLH = (row.exg < 0);
+            formula = isLH ? 'H = - (Final Raw Slew &times; (Current Index / Total Intervals)) (LH Curve)' : 'H = Final Raw Slew &times; (Current Index / Total Intervals) (RH Curve)';
             const finalRaw = curveData[N-1].rawSlew;
-            calc = `H = ${finalRaw.toFixed(1)} &times; (${idx} / ${N-1})`;
-            result = row.linCorr.toFixed(1) + ' mm';
+            const lastIsLH = (curveData[N-1].exg < 0);
+            const needsFlip = (isLH !== lastIsLH);
+            calc = needsFlip ? `H = - (${finalRaw.toFixed(0)} &times; (${idx} / ${N-1}))` : `H = ${finalRaw.toFixed(0)} &times; (${idx} / ${N-1})`;
+            result = row.linCorr.toFixed(0) + ' mm';
         } else if (col === 'I') {
             title = 'Corrected Slew (I)';
             formula = 'I = Raw Slew (G) - Linear Correction (H)';
-            calc = `I = ${row.rawSlew.toFixed(1)} - ${row.linCorr.toFixed(1)}`;
-            result = row.corrSlew.toFixed(1) + ' mm';
+            calc = `I = ${row.rawSlew.toFixed(0)} - ${row.linCorr.toFixed(0)}`;
+            const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
+            result = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "") + ' mm';
         }
         
         tooltip.innerHTML = `
@@ -669,10 +702,11 @@ if (statMaxSlew && slewTooltip) {
             const val = stn.corrSlew || 0;
             const sign = val >= 0 ? '+' : '';
             const valClass = val >= 0 ? 'positive' : 'negative';
+            const slewDir = getSlewDirection(val, stn.exg);
             stationListHtml += `
                 <div class="station-item">
                     <span class="station-badge">Stn ${stn.stn}</span>
-                    <span class="station-val ${valClass}">${sign}${val.toFixed(1)} mm</span>
+                    <span class="station-val ${valClass}">${sign}${val.toFixed(1)} mm${slewDir ? ` (${slewDir})` : ""}</span>
                 </div>
             `;
         });

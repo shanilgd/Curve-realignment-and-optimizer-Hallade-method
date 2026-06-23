@@ -280,8 +280,20 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
         ];
         
         data.forEach(row => {
+            const getSlewDirection = (slew, exg) => {
+                if (Math.abs(slew) < 0.05) return "";
+                const isRH = (exg >= 0);
+                return slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+            };
+            
+            const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
+            const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+            
+            const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
+            const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+            
             wsData.push([
-                row.stn, row.exg, row.pro, row.maxIn || "", row.maxOut || "", row.diff, row.firstSum, row.secondSum, row.rawSlew, row.linCorr, row.corrSlew
+                row.stn, row.exg, row.pro, row.maxIn || "", row.maxOut || "", row.diff, row.firstSum, row.secondSum, rawSlewText, row.linCorr, corrSlewText
             ]);
         });
         
