@@ -357,6 +357,14 @@ function getSlewDirection(slew, exg) {
     }
 }
 
+function formatVal(val) {
+    if (val === undefined || val === null || isNaN(val)) return "";
+    if (Math.abs(val - Math.round(val)) < 0.01) {
+        return Math.round(val).toString();
+    }
+    return parseFloat(val.toFixed(2)).toString();
+}
+
 function recalculate() {
     const N = curveData.length;
     if (N === 0) return;
@@ -393,11 +401,11 @@ function recalculate() {
     // Update Stats
     if (totalExgEl) {
         const sumExg = curveData.reduce((s, r) => s + r.exg, 0);
-        totalExgEl.textContent = sumExg.toFixed(2);
+        totalExgEl.textContent = formatVal(sumExg);
     }
     if (totalProEl) {
         const sumPro = curveData.reduce((s, r) => s + r.pro, 0);
-        totalProEl.textContent = sumPro.toFixed(2);
+        totalProEl.textContent = formatVal(sumPro);
     }
     
     const maxS = Math.max(...curveData.map(r => Math.abs(r.corrSlew)));
@@ -407,7 +415,7 @@ function recalculate() {
     }
     
     const totalVersineEl = document.getElementById('stat-total-versine');
-    if (totalVersineEl) totalVersineEl.textContent = curveData.reduce((s, r) => s + r.exg, 0) + " mm";
+    if (totalVersineEl) totalVersineEl.textContent = formatVal(curveData.reduce((s, r) => s + r.exg, 0)) + " mm";
     
     const totalStnsEl2 = document.getElementById('stat-total-stns');
     if (totalStnsEl2) totalStnsEl2.textContent = N;
@@ -446,10 +454,10 @@ function renderTable() {
         
         tr.innerHTML = `
             <td>${row.stn}</td>
-            <td><input type="number" step="any" class="cell-input cell-exg" data-idx="${idx}" value="${row.exg !== undefined && row.exg !== null ? (typeof row.exg === 'number' ? row.exg.toFixed(2) : row.exg) : ''}" placeholder="0.00"></td>
+            <td><input type="number" step="any" class="cell-input cell-exg" data-idx="${idx}" value="${row.exg !== undefined && row.exg !== null ? formatVal(row.exg) : ''}" placeholder="0"></td>
             <td>
                   <div class="input-wrapper">
-                      <input type="number" step="any" class="cell-input cell-pro proposed-input ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" value="${row.pro !== undefined && row.pro !== null ? (typeof row.pro === 'number' ? row.pro.toFixed(2) : row.pro) : ''}" placeholder="0.00">
+                      <input type="number" step="any" class="cell-input cell-pro proposed-input ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" value="${row.pro !== undefined && row.pro !== null ? formatVal(row.pro) : ''}" placeholder="0">
                       <button class="lock-btn ${row.locked ? 'is-locked' : ''}" data-idx="${idx}" title="Toggle lock">
                           <i class="fa-solid ${row.locked ? 'fa-lock' : 'fa-lock-open'}"></i>
                       </button>
@@ -457,9 +465,9 @@ function renderTable() {
               </td>
             <td><input type="number" step="any" class="cell-input cell-max-in" data-idx="${idx}" placeholder="-" value="${row.maxIn !== undefined ? row.maxIn : ''}"></td>
             <td><input type="number" step="any" class="cell-input cell-max-out" data-idx="${idx}" placeholder="-" value="${row.maxOut !== undefined ? row.maxOut : ''}"></td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="D">${row.diff.toFixed(2)}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="E">${row.firstSum.toFixed(2)}</td>
-            <td class="text-center hover-cell" data-idx="${idx}" data-col="F">${row.secondSum.toFixed(2)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="D">${formatVal(row.diff)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="E">${formatVal(row.firstSum)}</td>
+            <td class="text-center hover-cell" data-idx="${idx}" data-col="F">${formatVal(row.secondSum)}</td>
             <td class="text-center hover-cell" data-idx="${idx}" data-col="G">${rawSlewText}</td>
             <td class="text-center hover-cell" data-idx="${idx}" data-col="H">${row.linCorr.toFixed(0)}</td>
             <td class="text-center hover-cell ${slewClass}" data-idx="${idx}" data-col="I">${corrSlewText}</td>
@@ -531,9 +539,9 @@ function updateRowValues(idx) {
         const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
         const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
         
-        tr.children[5].textContent = row.diff.toFixed(2);
-        tr.children[6].textContent = row.firstSum.toFixed(2);
-        tr.children[7].textContent = row.secondSum.toFixed(2);
+        tr.children[5].textContent = formatVal(row.diff);
+        tr.children[6].textContent = formatVal(row.firstSum);
+        tr.children[7].textContent = formatVal(row.secondSum);
         tr.children[8].textContent = rawSlewText;
         tr.children[9].textContent = row.linCorr.toFixed(0);
         tr.children[10].className = `text-center hover-cell ${slewClass}`;
