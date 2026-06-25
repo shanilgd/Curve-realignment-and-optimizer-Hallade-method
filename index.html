@@ -175,10 +175,15 @@
                 <div class="main-tabs">
                     <button id="tab-table" class="main-tab-btn active"><i class="fa-solid fa-list-check"></i> Alignment Data Grid</button>
                     <button id="tab-charts" class="main-tab-btn"><i class="fa-solid fa-chart-line"></i> Graphical Profiles</button>
+                    <button id="tab-layout" class="main-tab-btn"><i class="fa-solid fa-map-location-dot"></i> Curve Layout</button>
+                    <button id="tab-tamping" class="main-tab-btn"><i class="fa-solid fa-train-tram"></i> Tamping Machine Data</button>
                 </div>
 
                 <!-- Table Content -->
                 <div id="content-table" class="main-content-tab active">
+                    <div style="background: rgba(220, 38, 38, 0.15); border-left: 4px solid var(--danger); padding: 10px 15px; margin-bottom: 15px; border-radius: 4px; font-size: 0.9rem;">
+                        <strong><i class="fa-solid fa-triangle-exclamation"></i> IMPORTANT:</strong> For accurate physical Left (L) / Right (R) slew outputs, you MUST use <strong>POSITIVE versines for Right-Hand curves</strong> and <strong>NEGATIVE versines for Left-Hand curves</strong>. If you input positive versines for a left-hand curve, the L/R output will be physically reversed on the track!
+                    </div>
                     <div class="card data-grid-card">
                         <div class="grid-container">
                             <table id="realignment-table">
@@ -236,8 +241,71 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Curve Layout Content -->
+                <div id="content-layout" class="main-content-tab">
+                    <div class="card layout-card" style="background: rgba(30, 41, 59, 0.2); border: 1px solid rgba(255, 255, 255, 0.05);">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px;">
+                            <h3 style="margin: 0;"><i class="fa-solid fa-route" style="color: #60a5fa; margin-right: 8px;"></i> Curve Layout</h3>
+                            <div class="layout-controls" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                                <div class="control-group" style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted);">
+                                    <span style="white-space: nowrap;">X-Scale:</span>
+                                    <div id="xscale-btns" style="display: flex; gap: 3px;">
+                                        <button class="btn btn-secondary btn-sm xscale-btn active" data-scale="1" style="padding: 3px 8px; font-size: 0.75rem; min-width: 32px;">1:1</button>
+                                        <button class="btn btn-secondary btn-sm xscale-btn" data-scale="0.5" style="padding: 3px 8px; font-size: 0.75rem; min-width: 32px;">1:2</button>
+                                        <button class="btn btn-secondary btn-sm xscale-btn" data-scale="0.2" style="padding: 3px 8px; font-size: 0.75rem; min-width: 32px;">1:5</button>
+                                        <button class="btn btn-secondary btn-sm xscale-btn" data-scale="0.1" style="padding: 3px 8px; font-size: 0.75rem; min-width: 32px;">1:10</button>
+                                        <button class="btn btn-secondary btn-sm xscale-btn" data-scale="0.05" style="padding: 3px 8px; font-size: 0.75rem; min-width: 32px;">1:20</button>
+                                    </div>
+                                </div>
+                                <div class="control-group" style="display: flex; gap: 5px;">
+                                    <button id="btn-zoom-in" class="btn btn-secondary btn-sm" style="padding: 4px 9px; font-size: 0.8rem;" title="Zoom In"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                                    <button id="btn-zoom-out" class="btn btn-secondary btn-sm" style="padding: 4px 9px; font-size: 0.8rem;" title="Zoom Out"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                                    <button id="btn-reset-zoom" class="btn btn-secondary btn-sm" style="padding: 4px 9px; font-size: 0.8rem;" title="Reset View"><i class="fa-solid fa-arrows-rotate"></i></button>
+                                </div>
+                                <span class="instruction-text" style="font-size: 0.75rem; color: var(--text-muted); display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-hand"></i> Drag to Pan | Scroll to Zoom</span>
+                                <button id="flip-curve-btn" class="btn btn-secondary btn-sm" style="padding: 3px 10px; font-size: 0.75rem; white-space: nowrap;" title="Flip curve direction (mirror vertically)">
+                                    <i class="fa-solid fa-arrows-up-down" style="margin-right: 4px;"></i>Flip
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body layout-body" style="position: relative; padding: 12px 15px;">
+                            <canvas id="chart-layout" style="width: 100%; height: 500px; background: rgba(15, 23, 42, 0.4); border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.05); cursor: grab;"></canvas>
+                            <div id="layout-tooltip" class="calc-tooltip" style="position: fixed; display: none; pointer-events: none; z-index: 10001; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(255, 255, 255, 0.1); padding: 10px 14px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); backdrop-filter: blur(8px); font-size: 0.85rem; color: #f8fafc; min-width: 180px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Tamping Machine Data -->
+                <div id="content-tamping" class="main-content-tab">
+                    <div class="card data-grid-card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px;">
+                            <h3 style="margin: 0;"><i class="fa-solid fa-train-tram" style="color: #8b5cf6; margin-right: 8px;"></i> Tamping Machine Data</h3>
+                            <div style="display: flex; gap: 15px; align-items: center;">
+                                <label style="font-size: 0.85rem; color: #cbd5e1;">Versine Constant:</label>
+                                <input type="number" id="tamping-constant" value="0.5" step="0.05" style="width: 70px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 0.85rem;">
+                                <button class="btn btn-primary btn-sm" id="btn-export-tamping" style="padding: 4px 10px; font-size: 0.8rem;"><i class="fa-solid fa-file-excel"></i> Export Excel</button>
+                            </div>
+                        </div>
+                        <div class="grid-container" style="max-height: 500px; overflow-y: auto;">
+                            <table id="tamping-table">
+                                <thead>
+                                    <tr>
+                                        <th>Station No.</th>
+                                        <th>Existing Versine (mm)</th>
+                                        <th>Proposed Versine (mm)</th>
+                                        <th>Tamping Versine (mm)</th>
+                                        <th>Slew (mm)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- Interpolated rows go here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </main>
+                        </main>
     </div>
 
     <div id="custom-tooltip" class="calc-tooltip"></div>
@@ -284,14 +352,29 @@
                 <h2 style="text-align: center;"><i class="fa-solid fa-book"></i> User Manual</h2>
             </div>
             <div class="manual-content-body" style="overflow-y: auto; height: calc(100% - 60px); text-align: left; padding-right: 1rem; line-height: 1.6;">
-                <h3>Hallade Curve Realignment</h3>
-                <p>1. Enter the number of stations before, on, and after the curve.</p>
-                <p>2. Click <strong>Generate Grid</strong> to create the input table.</p>
-                <p>3. Input the Existing Versines and optionally Proposed Versines.</p>
-                <p>4. Specify any inward/outward slew limits for specific stations.</p>
-                <p>5. Click <strong>Optimize Slew</strong> to automatically calculate the best realignment.</p>
-                <br>
-                <p><strong>Note:</strong> You can also import data directly using the <em>Import Excel</em> button using the provided template.</p>
+                <h3 style="color: var(--primary); margin-bottom: 10px;">1. Inputting Data</h3>
+                <p><strong>Manual Entry:</strong> Generate a station grid by entering the number of stations before, on, and after the curve. Then, type your existing versines into the table.</p>
+                <p><strong>Excel Import:</strong> Click <em>Download Template</em>, fill it out, and use <em>Browse & Import Excel</em> for rapid data loading.</p>
+                <div style="background: rgba(220, 38, 38, 0.15); border-left: 4px solid var(--danger); padding: 10px 15px; margin: 15px 0; border-radius: 4px; font-size: 0.9rem;">
+                    <strong><i class="fa-solid fa-triangle-exclamation"></i> IMPORTANT SIGN CONVENTION:</strong> For accurate physical Left (L) / Right (R) slew instructions, you MUST use <strong>POSITIVE versines for Right-Hand curves</strong> and <strong>NEGATIVE versines for Left-Hand curves</strong>. If you input positive versines for a left-hand curve, the L/R output will be physically reversed on the track!
+                </div>
+
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">2. Optimization Modes</h3>
+                <p><strong>L2 Norm (Smooth Curve / Minimum Slew):</strong> The default. Minimizes squared slews to preserve the existing track alignment while smoothing out rough spots. Highly recommended for general maintenance.</p>
+                <p><strong>L1 Norm (Perfect Trapezoid):</strong> Minimizes absolute slews to force mathematically flat circular sections and linear transitions. Best used when strict geometry is more important than track preservation.</p>
+
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">3. Fine-Tuning Constraints</h3>
+                <p><strong>Smoothness (0.1 - 10):</strong> Determines how aggressively the algorithm smooths the curve. Higher values = smoother transitions, but potentially larger slews.</p>
+                <p><strong>Max Slew Limit:</strong> Sets a hard global constraint (in mm) on how far the track can be shifted inwards or outwards.</p>
+                <p><strong>Max Gradient:</strong> Limits the maximum change in versine between adjacent stations, effectively capping the rate of change of curvature.</p>
+
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">4. Advanced Geometry Control</h3>
+                <p><strong>Hard Constrained Circular:</strong> Check this box to define up to 5 distinct circular compounds. Specify a station range and a target versine for each, and the optimizer will lock those sections to the exact specified radius.</p>
+                <p><strong>Lock Proposed Versine (Straight Locks):</strong> Inside the Data Table, you can manually type a number into the "Proposed Versine" column (e.g. typing 0 to force a straight track). The algorithm treats these as "mathematical walls" and will route the surrounding curve perfectly through your forced points.</p>
+
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">5. Analysis & Outputs</h3>
+                <p><strong>Visualizations:</strong> Use the Versine & Slew charts to analyze mathematical smoothness. Use the <em>Curve Layout</em> tab to see a top-down geographical projection of the track shift. Hover over stations for details, and use the flip/scale controls to adjust the view.</p>
+                <p><strong>Tamping Machine Output:</strong> Switch to the <em>Tamping Machine Data</em> tab to automatically interpolate your 10m station data into highly precise 5m interval sets, ready for direct use in Tamping Machines.</p>
             </div>
         </div>
     </div>
@@ -302,6 +385,10 @@
             <span class="close-modal" id="close-changelog">&times;</span>
             <h2><i class="fa-solid fa-clock-rotate-left"></i> Version History</h2>
             <div id="changelog-list" class="changelog-item" style="max-height: 400px; overflow-y: auto; text-align: left; margin-top: 20px; line-height: 1.6;">
+                <p><strong>v1.1.7</strong> - Feature: Fixed UI truncation bugs on Slew Optimizer panel, addressed Clear button unresponsiveness on layouts, and introduced prominent visual warnings for Left/Right physical slew sign conventions.</p>
+                <p><strong>v1.1.6</strong> - Feature: Improved Slew Optimizer UI layout with dynamic scroll bars, fixed Curve Layout diagram tooltip offset rendering bug, and updated layout visualization styling.</p>
+                <p><strong>v1.1.5</strong> - Feature: Replaced mathematical coordinate offset with geometric projection on chord for curve layout visualization, correcting distortion issues with X-axis compression.</p>
+                <p><strong>v1.1.4</strong> - Feature: Upgraded Curve Layout visual renderer to properly interpret physical slew direction using PCHIP interpolation to eliminate jagged artificial kinks in S-curves.</p>
                 <p><strong>v1.1.3</strong> - Feature: Added "Lock Proposed Versine" feature, allowing users to manually force 0 versine for extended straights directly inside the UI. The optimizer seamlessly routes around these mathematical walls.</p>
                   <p><strong>v1.0.9</strong> - Hotfix: Resolved "list index out of range" IPC communication error between UI and Optimization engine.</p>
                   <p><strong>v1.0.8</strong> - Completely rewrote the optimization engine to use Quadratic Programming (QP) with Linear Constraints. This exponentially speeds up processing for long curves (100+ stations) and eliminates the "sharp spikes" in proposed versines caused by the previous coordinate descent algorithm, resulting in a perfectly smooth and mathematically sound curve.</p>

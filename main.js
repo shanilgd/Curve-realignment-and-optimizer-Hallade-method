@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
 const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 
 let mainWindow;
 
@@ -68,8 +69,17 @@ function createWindow() {
         }
     });
 
+
     mainWindow.loadFile('index.html');
     mainWindow.setMenuBarVisibility(false);
+    mainWindow.center();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.setAlwaysOnTop(true); // Force to front temporarily
+    setTimeout(() => {
+        if(mainWindow) mainWindow.setAlwaysOnTop(false);
+    }, 2000);
+
 }
 
 app.whenReady().then(() => {
@@ -171,6 +181,98 @@ app.whenReady().then(() => {
 
 ipcMain.handle('get-version', () => app.getVersion());
 
+
+// IPC Handler to export tamping data as styled Excel using ExcelJS
+ipcMain.handle('export-tamping-excel', async (event, data) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export Tamping Machine Data',
+        defaultPath: 'Tamping_Machine_Data.xlsx',
+        filters: [{ name: 'Excel Files', extensions: ['xlsx'] }]
+    });
+    
+    if (canceled || !filePath) {
+        return { success: false, canceled: true };
+    }
+    
+    try {
+        const workbook = new ExcelJS.Workbook();
+        const ws = workbook.addWorksheet('Tamping Data');
+        
+        // Define columns
+        ws.columns = [
+            { header: 'Station No.', key: 'stn', width: 14 },
+            { header: 'Existing Versine (mm)', key: 'exg', width: 22 },
+            { header: 'Proposed Versine (mm)', key: 'pro', width: 22 },
+            { header: 'Tamping Versine (mm)', key: 'tamping', width: 22 },
+            { header: 'Slew (mm)', key: 'slew', width: 16 }
+        ];
+        
+        // Style header row
+        const headerRow = ws.getRow(1);
+        headerRow.eachCell((cell) => {
+            cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = {
+                top: { style: 'thin' },
+                bottom: { style: 'thin' },
+                left: { style: 'thin' },
+                right: { style: 'thin' }
+            };
+        });
+        headerRow.height = 22;
+        
+        // Add data rows
+        data.rows.forEach((row, idx) => {
+            const slewR = Math.round(row.slewNum);
+            const absSR = Math.abs(slewR);
+            let slewText = '0';
+            if (absSR > 0) {
+                const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
+                const isRH = (exgNum >= 0);
+                const dir = slewR < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+                if (dir === 'L') {
+                    slewText = '\u25C4 ' + absSR;
+                } else {
+                    slewText = absSR + ' \u25BA';
+                }
+            }
+            
+            const excelRow = ws.addRow({
+                stn: row.stn,
+                exg: row.exg === '' ? '' : Number(row.exg),
+                pro: row.pro === '' ? '' : Number(row.pro),
+                tamping: row.tamping === '' ? '' : Number(row.tamping),
+                slew: slewText
+            });
+            
+            // Center align all cells
+            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    bottom: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
+                };
+            });
+            
+            // Standard station rows: bold + light blue background
+            if (row.isStandard) {
+                excelRow.eachCell({ includeEmpty: true }, (cell) => {
+                    cell.font = { bold: true, size: 10 };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF5FB' } };
+                });
+            }
+        });
+        
+        await workbook.xlsx.writeFile(filePath);
+        return { success: true, filePath };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
 app.on('window-all-closed', function () {
     if (process.platform !== 'darwin') app.quit();
 });
@@ -208,7 +310,7 @@ ipcMain.handle('open-file-dialog', async (event) => {
 
 // IPC Handler to save Excel output
 ipcMain.handle('save-file-dialog', async (event, defaultName) => {
-    const { canceled, filePath } = await dialog.showSaveDialog({
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
         title: 'Save Realigned Curve',
         defaultPath: defaultName || 'Curve_Realignment_Output.xlsx',
         filters: [{ name: 'Excel Files', extensions: ['xlsx'] }]
@@ -271,35 +373,135 @@ ipcMain.handle('read-excel-data', async (event, filePath) => {
 // IPC Handler to write optimized Excel output
 ipcMain.handle('write-excel-data', async (event, filePath, data) => {
     try {
-        const wb = XLSX.utils.book_new();
-        const wsData = [
-            ["TRACK CURVE REALIGNMENT SHEET (HALLADE METHOD)"],
-            ["Curve Realignment Output Summary"],
-            [],
-            ["Stn No", "Existing Versine (B)", "Proposed Versine (C)", "Max Slew In", "Max Slew Out", "Versine Diff (D)", "First Sum (E)", "Second Sum (F)", "Raw Slew (G)", "Linear Correction (H)", "Corrected Slew (I)"]
-        ];
+        const workbook = new ExcelJS.Workbook();
+        const ws = workbook.addWorksheet('Curve Realignment');
+        ws.views = [{ showGridLines: true }];
         
-        data.forEach(row => {
-            const getSlewDirection = (slew, exg) => {
-                if (Math.abs(slew) < 0.05) return "";
-                const isRH = (exg >= 0);
-                return slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
-            };
-            
-            const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-            const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
-            
-            const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
-            const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
-            
-            wsData.push([
-                row.stn, row.exg, row.pro, row.maxIn || "", row.maxOut || "", row.diff, row.firstSum, row.secondSum, rawSlewText, row.linCorr, corrSlewText
-            ]);
+        // Define columns and widths
+        const widths = [12, 22, 22, 15, 15, 18, 16, 16, 16, 22, 20];
+        widths.forEach((w, idx) => {
+            ws.getColumn(idx + 1).width = w;
         });
         
-        const ws = XLSX.utils.aoa_to_sheet(wsData);
-        XLSX.utils.book_append_sheet(wb, ws, "Curve Realignment");
-        XLSX.writeFile(wb, filePath);
+        // 1. Title Row
+        const titleRow = ws.getRow(1);
+        titleRow.getCell(1).value = "TRACK CURVE REALIGNMENT SHEET (HALLADE METHOD)";
+        ws.mergeCells('A1:K1');
+        titleRow.height = 35;
+        
+        const titleCell = titleRow.getCell(1);
+        titleCell.font = { name: 'Segoe UI', bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+        titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+        titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        // 2. Subtitle Row
+        const subtitleRow = ws.getRow(2);
+        subtitleRow.getCell(1).value = "Curve Realignment Output Summary";
+        ws.mergeCells('A2:K2');
+        subtitleRow.height = 25;
+        
+        const subtitleCell = subtitleRow.getCell(1);
+        subtitleCell.font = { name: 'Segoe UI', bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+        subtitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2E5B88' } };
+        subtitleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        // 3. Blank Row
+        ws.getRow(3).height = 15;
+        
+        // 4. Headers Row
+        const headers = [
+            "Stn No", 
+            "Existing Versine (B)", 
+            "Proposed Versine (C)", 
+            "Max Slew In", 
+            "Max Slew Out", 
+            "Versine Diff (D)", 
+            "First Sum (E)", 
+            "Second Sum (F)", 
+            "Raw Slew (G)", 
+            "Linear Correction (H)", 
+            "Corrected Slew (I)"
+        ];
+        const headerRow = ws.getRow(4);
+        headerRow.values = headers;
+        headerRow.height = 28;
+        
+        headers.forEach((h, colIdx) => {
+            const cell = headerRow.getCell(colIdx + 1);
+            cell.font = { name: 'Segoe UI', bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FF000000' } },
+                bottom: { style: 'medium', color: { argb: 'FF000000' } },
+                left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
+            };
+        });
+        
+        // Helper to format slew with direction arrows based on physical direction
+        const formatSlewWithArrow = (slew, exg) => {
+            const slewR = Math.round(slew);
+            const absS = Math.abs(slewR);
+            if (absS === 0) return '0';
+            
+            const exgNum = exg === '' || exg === undefined ? 0 : Number(exg);
+            const isRH = (exgNum >= 0);
+            const dir = slewR < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+            
+            if (dir === 'L') {
+                return '\u25C4 ' + absS;
+            } else {
+                return absS + ' \u25BA';
+            }
+        };
+
+        // Populate data rows
+        data.forEach((row, idx) => {
+            const rowNum = 5 + idx;
+            const excelRow = ws.getRow(rowNum);
+            
+            const rawSlewText = formatSlewWithArrow(row.rawSlew, row.exg);
+            const corrSlewText = formatSlewWithArrow(row.corrSlew, row.exg);
+            
+            const stnVal = isNaN(Number(row.stn)) ? row.stn : Number(row.stn);
+            const exgVal = row.exg === '' || row.exg === undefined ? '' : Number(row.exg);
+            const proVal = row.pro === '' || row.pro === undefined ? '' : Number(row.pro);
+            const maxInVal = row.maxIn === '' || row.maxIn === undefined ? '' : Number(row.maxIn);
+            const maxOutVal = row.maxOut === '' || row.maxOut === undefined ? '' : Number(row.maxOut);
+            const diffVal = row.diff === '' || row.diff === undefined ? '' : Number(row.diff);
+            const firstSumVal = row.firstSum === '' || row.firstSum === undefined ? '' : Number(row.firstSum);
+            const secondSumVal = row.secondSum === '' || row.secondSum === undefined ? '' : Number(row.secondSum);
+            const linCorrVal = row.linCorr === '' || row.linCorr === undefined ? '' : Number(row.linCorr);
+
+            excelRow.values = [
+                stnVal,
+                exgVal,
+                proVal,
+                maxInVal,
+                maxOutVal,
+                diffVal,
+                firstSumVal,
+                secondSumVal,
+                rawSlewText,
+                linCorrVal,
+                corrSlewText
+            ];
+            excelRow.height = 20;
+            
+            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+                cell.font = { name: 'Segoe UI', size: 10 };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    bottom: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
+                };
+            });
+        });
+        
+        await workbook.xlsx.writeFile(filePath);
         return { success: true };
     } catch (e) {
         return { success: false, error: e.message };
@@ -308,7 +510,7 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
 
 // IPC Handler to download template
 ipcMain.handle('download-template', async (event) => {
-    const { canceled, filePath } = await dialog.showSaveDialog({
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
         title: 'Download Excel Template',
         defaultPath: 'Curve_Realignment_Template.xlsx',
         filters: [{ name: 'Excel Files', extensions: ['xlsx'] }]
@@ -319,26 +521,105 @@ ipcMain.handle('download-template', async (event) => {
     }
     
     try {
-        const wb = XLSX.utils.book_new();
-        const wsData = [
-            ["TRACK CURVE REALIGNMENT SHEET (HALLADE METHOD)"],
-            ["Please fill in your station numbers and existing versines below."],
-            ["You can include negative stations before the curve and positive stations after."],
-            [],
-              ["Stn No", "Existing Versine (B)", "Max Slew In", "Max Slew Out"],
-              ["-5", "0", "", ""],
-              ["-4", "0", "", ""],
-              ["-3", "0", "", ""],
-              ["-2", "0", "", ""],
-              ["-1", "0", "", ""],
-              ["0", "5", "", ""],
-              ["1", "10", "2", ""],
-              ["2", "15", "", ""]
-          ];
+        const workbook = new ExcelJS.Workbook();
+        const ws = workbook.addWorksheet('Template');
+        ws.views = [{ showGridLines: true }];
         
-        const ws = XLSX.utils.aoa_to_sheet(wsData);
-        XLSX.utils.book_append_sheet(wb, ws, "Template");
-        XLSX.writeFile(wb, filePath);
+        // Define columns and widths
+        const widths = [12, 22, 15, 15];
+        widths.forEach((w, idx) => {
+            ws.getColumn(idx + 1).width = w;
+        });
+        
+        // 1. Title Row
+        const titleRow = ws.getRow(1);
+        titleRow.getCell(1).value = "TRACK CURVE REALIGNMENT SHEET (HALLADE METHOD)";
+        ws.mergeCells('A1:D1');
+        titleRow.height = 35;
+        
+        const titleCell = titleRow.getCell(1);
+        titleCell.font = { name: 'Segoe UI', bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+        titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+        titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        // 2. Instructions Rows
+        const instr1Row = ws.getRow(2);
+        instr1Row.getCell(1).value = "Please fill in your station numbers and existing versines below.";
+        ws.mergeCells('A2:D2');
+        instr1Row.height = 20;
+        
+        const instr1Cell = instr1Row.getCell(1);
+        instr1Cell.font = { name: 'Segoe UI', italic: true, size: 10, color: { argb: 'FF333333' } };
+        instr1Cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        const instr2Row = ws.getRow(3);
+        instr2Row.getCell(1).value = "You can include negative stations before the curve and positive stations after.";
+        ws.mergeCells('A3:D3');
+        instr2Row.height = 20;
+        
+        const instr2Cell = instr2Row.getCell(1);
+        instr2Cell.font = { name: 'Segoe UI', italic: true, size: 10, color: { argb: 'FF333333' } };
+        instr2Cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        const instr3Row = ws.getRow(4);
+        instr3Row.getCell(1).value = "⚠️ IMPORTANT: For accurate Left (L) / Right (R) slews, use POSITIVE versines for Right-Hand curves and NEGATIVE versines for Left-Hand curves.";
+        ws.mergeCells('A4:D4');
+        instr3Row.height = 20;
+        
+        const instr3Cell = instr3Row.getCell(1);
+        instr3Cell.font = { name: 'Segoe UI', bold: true, size: 10, color: { argb: 'FFD32F2F' } };
+        instr3Cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        
+        // 4. Headers Row
+        const headers = ["Stn No", "Existing Versine (B)", "Max Slew In", "Max Slew Out"];
+        const headerRow = ws.getRow(6);
+        headerRow.values = headers;
+        headerRow.height = 25;
+        
+        headers.forEach((h, colIdx) => {
+            const cell = headerRow.getCell(colIdx + 1);
+            cell.font = { name: 'Segoe UI', bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FF000000' } },
+                bottom: { style: 'medium', color: { argb: 'FF000000' } },
+                left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
+            };
+        });
+        
+        // Data template
+        const templateData = [
+            [-5, 0, null, null],
+            [-4, 0, null, null],
+            [-3, 0, null, null],
+            [-2, 0, null, null],
+            [-1, 0, null, null],
+            [0, 5, null, null],
+            [1, 10, 2, null],
+            [2, 15, null, null]
+        ];
+        
+        templateData.forEach((row, idx) => {
+            const rowNum = 6 + idx;
+            const excelRow = ws.getRow(rowNum);
+            excelRow.values = row;
+            excelRow.height = 20;
+            
+            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+                cell.font = { name: 'Segoe UI', size: 10 };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    bottom: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
+                    right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
+                };
+            });
+        });
+        
+        await workbook.xlsx.writeFile(filePath);
         return { success: true, filePath };
     } catch (e) {
         return { success: false, error: e.message };

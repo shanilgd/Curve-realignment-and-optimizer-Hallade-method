@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Zone Parametric Fitting - Railway Curve Alignment</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg-primary:#0a0e1a;--bg-secondary:#0f1629;--bg-card:rgba(15,22,41,0.75);--bg-card-hover:rgba(20,30,55,0.85);--bg-input:rgba(10,15,30,0.6);--border-subtle:rgba(100,120,180,0.12);--border-focus:rgba(99,179,237,0.5);--text-primary:#f0f4fc;--text-secondary:#8b9dc3;--text-muted:#5a6a8a;--accent-blue:#3b82f6;--accent-blue-glow:rgba(59,130,246,0.25);--accent-emerald:#10b981;--accent-emerald-glow:rgba(16,185,129,0.2);--accent-amber:#f59e0b;--accent-red:#ef4444;--accent-violet:#8b5cf6;--accent-violet-glow:rgba(139,92,246,0.2);--glass-bg:rgba(15,22,41,0.6);--glass-border:rgba(100,140,220,0.1);--radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-xl:20px;--shadow-card:0 4px 30px rgba(0,0,0,0.3);--shadow-glow-blue:0 0 20px rgba(59,130,246,0.15);--shadow-glow-emerald:0 0 20px rgba(16,185,129,0.15);--transition-fast:0.15s ease;--transition-smooth:0.3s cubic-bezier(0.4,0,0.2,1)}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:14px}
+body{font-family:'Outfit',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;overflow-x:hidden;line-height:1.5}
+.bg-orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.orb{position:absolute;border-radius:50%;filter:blur(100px);opacity:0.4;animation:orbFloat 20s ease-in-out infinite alternate}
+.orb-1{width:500px;height:500px;background:radial-gradient(circle,rgba(59,130,246,0.3),transparent 70%);top:-10%;left:-5%;animation-duration:22s}
+.orb-2{width:400px;height:400px;background:radial-gradient(circle,rgba(139,92,246,0.25),transparent 70%);bottom:-10%;right:-5%;animation-duration:18s;animation-delay:-5s}
+.orb-3{width:350px;height:350px;background:radial-gradient(circle,rgba(16,185,129,0.2),transparent 70%);top:40%;left:50%;animation-duration:25s;animation-delay:-10s}
+@keyframes orbFloat{0%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-40px) scale(1.05)}66%{transform:translate(-20px,20px) scale(0.95)}100%{transform:translate(10px,-10px) scale(1.02)}}
+.app-container{position:relative;z-index:1;max-width:1600px;margin:0 auto;padding:20px 24px 40px}
+.app-header{background:var(--glass-bg);backdrop-filter:blur(20px);border:1px solid var(--glass-border);border-radius:var(--radius-xl);padding:20px 28px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;box-shadow:var(--shadow-card)}
+.header-left h1{font-size:1.5rem;font-weight:700;letter-spacing:-0.02em;background:linear-gradient(135deg,var(--text-primary),var(--accent-blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header-left .subtitle{font-size:0.85rem;color:var(--text-secondary);margin-top:2px;font-weight:300}
+.method-badge{display:inline-block;margin-left:10px;padding:2px 10px;border-radius:20px;font-size:0.7rem;font-weight:600;background:var(--accent-violet-glow);color:var(--accent-violet);border:1px solid rgba(139,92,246,0.3);letter-spacing:0.05em;vertical-align:middle}
+.header-right{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);font-family:inherit;font-size:0.82rem;font-weight:500;cursor:pointer;transition:all var(--transition-smooth);background:var(--bg-card);color:var(--text-primary)}
+.btn:hover{background:var(--bg-card-hover);border-color:var(--border-focus);transform:translateY(-1px)}
+.btn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
+.btn.primary{background:linear-gradient(135deg,#2563eb,#3b82f6);border-color:rgba(59,130,246,0.4)}
+.btn.primary:hover{box-shadow:var(--shadow-glow-blue)}
+.btn.success{background:linear-gradient(135deg,#059669,#10b981);border-color:rgba(16,185,129,0.4)}
+.btn.success:hover{box-shadow:var(--shadow-glow-emerald)}
+.btn.danger{background:rgba(239,68,68,0.15);border-color:rgba(239,68,68,0.3);color:#f87171}
+.btn.compound{background:rgba(245,158,11,0.15);border-color:rgba(245,158,11,0.3);color:#fbbf24}
+.btn.compound:hover{background:rgba(245,158,11,0.25);border-color:rgba(245,158,11,0.5)}
+.main-grid{display:grid;grid-template-columns:320px 1fr;gap:20px;align-items:start}
+@media(max-width:1100px){.main-grid{grid-template-columns:1fr}}
+.card{background:var(--bg-card);backdrop-filter:blur(16px);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);box-shadow:var(--shadow-card);overflow:hidden;transition:border-color var(--transition-smooth)}
+.card:hover{border-color:rgba(100,140,220,0.2)}
+.card-header{padding:14px 18px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:8px}
+.card-header h2{font-size:0.92rem;font-weight:600;color:var(--text-primary)}
+.card-header h2 i{color:var(--accent-blue);font-size:0.85rem}
+.card-body{padding:16px 18px}
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:0.78rem;font-weight:500;color:var(--text-secondary);margin-bottom:5px}
+.form-group input,.form-group select{width:100%;padding:8px 12px;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-primary);font-family:inherit;font-size:0.85rem;transition:border-color var(--transition-fast);outline:none}
+.form-group input:focus{border-color:var(--border-focus);box-shadow:0 0 0 3px rgba(59,130,246,0.1)}
+.form-group input::placeholder{color:var(--text-muted)}
+.w-100{width:100%;justify-content:center}
+.left-panel{display:flex;flex-direction:column;gap:16px}
+.left-panel .card{animation:fadeSlideIn 0.5s ease both}
+.left-panel .card:nth-child(2){animation-delay:0.08s}
+.left-panel .card:nth-child(3){animation-delay:0.16s}
+@keyframes fadeSlideIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat-card{background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px 16px;transition:all var(--transition-smooth);animation:fadeSlideIn 0.5s ease both}
+.stat-card:nth-child(2){animation-delay:.05s}.stat-card:nth-child(3){animation-delay:.1s}.stat-card:nth-child(4){animation-delay:.15s}.stat-card:nth-child(5){animation-delay:.2s}.stat-card:nth-child(6){animation-delay:.25s}
+.stat-card:hover{border-color:rgba(100,140,220,0.25);transform:translateY(-2px)}
+.stat-label{font-size:0.72rem;color:var(--text-muted);font-weight:500;text-transform:uppercase;letter-spacing:0.04em}
+.stat-value{font-size:1.2rem;font-weight:700;margin-top:4px;color:var(--text-primary)}
+.stat-value.blue{color:var(--accent-blue)}.stat-value.emerald{color:var(--accent-emerald)}.stat-value.amber{color:var(--accent-amber)}.stat-value.violet{color:var(--accent-violet)}
+.tabs{display:flex;gap:4px;margin-bottom:16px}
+.tab-btn{padding:8px 18px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);font-family:inherit;font-size:0.82rem;font-weight:500;cursor:pointer;transition:all var(--transition-fast)}
+.tab-btn:hover{background:var(--bg-card);color:var(--text-primary)}
+.tab-btn.active{background:var(--accent-blue);border-color:var(--accent-blue);color:white;box-shadow:var(--shadow-glow-blue)}
+.tab-content{display:none}.tab-content.active{display:block;animation:fadeIn 0.3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.grid-wrapper{max-height:55vh;overflow-y:auto;border-radius:var(--radius-md);border:1px solid var(--border-subtle)}
+.grid-wrapper::-webkit-scrollbar{width:6px}.grid-wrapper::-webkit-scrollbar-track{background:transparent}.grid-wrapper::-webkit-scrollbar-thumb{background:rgba(100,140,220,0.2);border-radius:3px}
+table{width:100%;border-collapse:collapse;font-size:0.8rem}
+thead{position:sticky;top:0;z-index:2}
+th{padding:10px 8px;text-align:center;background:rgba(20,30,55,0.95);color:var(--text-secondary);font-weight:600;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.03em;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
+td{padding:4px 6px;text-align:center;border-bottom:1px solid rgba(100,120,180,0.06);font-variant-numeric:tabular-nums}
+tr:hover td{background:rgba(59,130,246,0.04)}
+.cell-input{width:70px;padding:4px 6px;text-align:center;background:var(--bg-input);border:1px solid transparent;border-radius:4px;color:var(--text-primary);font-family:inherit;font-size:0.8rem;transition:border-color var(--transition-fast);outline:none}
+.cell-input:focus{border-color:var(--accent-blue)}
+.slew-pos{color:#f87171;font-weight:600}.slew-neg{color:#60a5fa;font-weight:600}
+tfoot td{padding:10px 8px;font-weight:700;background:rgba(20,30,55,0.8);border-top:2px solid var(--border-subtle)}
+.charts-grid{display:grid;grid-template-columns:1fr;gap:16px}
+.chart-container{background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px}
+.chart-container h3{font-size:0.85rem;font-weight:600;margin-bottom:12px;color:var(--text-secondary)}
+.chart-container h3 i{color:var(--accent-blue);margin-right:6px}
+.chart-body{height:260px;position:relative}
+.params-container{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.param-item{padding:10px 12px;background:rgba(10,15,30,0.5);border:1px solid var(--border-subtle);border-radius:var(--radius-sm)}
+.param-label{font-size:0.7rem;color:var(--text-muted);font-weight:500;text-transform:uppercase}
+.param-value{font-size:1rem;font-weight:700;margin-top:2px}
+.param-value.blue{color:var(--accent-blue)}.param-value.emerald{color:var(--accent-emerald)}.param-value.violet{color:var(--accent-violet)}.param-value.amber{color:var(--accent-amber)}
+.zone-header{grid-column:1/-1;padding:6px 10px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.15);border-radius:var(--radius-sm);font-size:0.75rem;font-weight:600;color:var(--accent-blue);text-transform:uppercase;letter-spacing:0.04em;margin-top:4px}
+.zone-header:first-child{margin-top:0}
+.status-msg{padding:10px 14px;border-radius:var(--radius-sm);font-size:0.82rem;font-weight:500;margin-top:12px;display:none}
+.status-msg.show{display:block;animation:fadeIn 0.3s ease}
+.status-msg.success{background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#34d399}
+.status-msg.error{background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#f87171}
+.status-msg.warning{background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fbbf24}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);padding:12px 24px;border-radius:var(--radius-md);font-size:0.85rem;font-weight:500;z-index:100;transition:transform 0.4s cubic-bezier(0.34,1.56,0.64,1),opacity 0.3s ease;opacity:0;pointer-events:none;background:rgba(20,30,55,0.95);border:1px solid var(--border-subtle);backdrop-filter:blur(12px);box-shadow:0 8px 32px rgba(0,0,0,0.4)}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
+.toast.toast-success{border-color:rgba(16,185,129,0.4);color:#34d399}
+.toast.toast-error{border-color:rgba(239,68,68,0.4);color:#f87171}
+.spinner-overlay{position:fixed;inset:0;z-index:50;background:rgba(10,14,26,0.7);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center}
+.spinner-overlay.show{display:flex}
+.spinner-ring{width:48px;height:48px;border:3px solid var(--border-subtle);border-top-color:var(--accent-blue);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinner-text{font-size:0.9rem;color:var(--text-secondary)}
+</style>
+</head>
+<body>
+<div class="bg-orbs"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
+<div class="spinner-overlay" id="spinner"><div><div class="spinner-ring"></div><div class="spinner-text">Fitting multi-zone parametric model...</div></div></div>
+<div class="app-container">
+<header class="app-header">
+<div class="header-left">
+<h1><i class="fa-solid fa-bezier-curve" style="margin-right:6px;"></i> Curve Alignment Tool <span class="method-badge">MULTI-ZONE FIT</span></h1>
+<p class="subtitle">Dynamic Parametric Geometry Fitting &mdash; Simple, Compound &amp; Reverse Curves</p>
+</div>
+<div class="header-right">
+<button class="btn primary" id="btn-load-sample"><i class="fa-solid fa-flask"></i> Simple Sample</button>
+<button class="btn compound" id="btn-load-compound"><i class="fa-solid fa-layer-group"></i> Compound Sample</button>
+<button class="btn danger" id="btn-clear"><i class="fa-solid fa-trash-can"></i> Clear</button>
+</div>
+</header>
+<div class="main-grid">
+<div class="left-panel">
+<div class="card"><div class="card-header"><h2><i class="fa-solid fa-gears"></i> Station Configuration</h2></div>
+<div class="card-body">
+<div class="form-group"><label for="stns-before">Stations Before Curve:</label><input type="number" id="stns-before" placeholder="e.g. 5" value="5"></div>
+<div class="form-group"><label for="stns-curve">Stations In Curve (0 to N):</label><input type="number" id="stns-curve" placeholder="e.g. 31" value="31"></div>
+<div class="form-group"><label for="stns-after">Stations After Curve:</label><input type="number" id="stns-after" placeholder="e.g. 5" value="5"></div>
+<button class="btn primary w-100" id="btn-generate"><i class="fa-solid fa-table-cells"></i> Generate Station Grid</button>
+</div></div>
+<div class="card"><div class="card-header"><h2><i class="fa-solid fa-wand-magic-sparkles"></i> Multi-Zone Optimizer</h2></div>
+<div class="card-body">
+<div class="form-group"><label for="num-zones">Number of Radius Zones (M):</label><input type="number" id="num-zones" value="1" min="1" max="6"></div>
+<button class="btn w-100" id="btn-auto-detect" disabled style="margin-bottom:14px;background:var(--accent-violet-glow);border-color:rgba(139,92,246,0.3);color:#a78bfa"><i class="fa-solid fa-magnifying-glass-chart"></i> Auto Detect Zones</button>
+<div class="form-group"><label for="slew-limit">Max Slew Limit (mm):</label><input type="number" id="slew-limit" placeholder="Blank = auto" min="5" max="300"></div>
+<div class="form-group"><label for="chord-length">Chord Length (m):</label><input type="number" id="chord-length" value="20" min="5" max="40"></div>
+<button class="btn success w-100" id="btn-optimize" disabled><i class="fa-solid fa-bolt-lightning"></i> Run Multi-Zone Fit</button>
+<div class="status-msg" id="opt-status"></div>
+</div></div>
+<div class="card" id="params-card" style="display:none;"><div class="card-header"><h2><i class="fa-solid fa-magnifying-glass-chart"></i> Detected Curve Parameters</h2></div>
+<div class="card-body"><div class="params-container" id="params-container"></div>
+</div></div>
+</div>
+<div class="right-panel">
+<div class="stats-bar">
+<div class="stat-card"><div class="stat-label">Total Stations</div><div class="stat-value blue" id="stat-total-stns">&mdash;</div></div>
+<div class="stat-card"><div class="stat-label">Max Slew</div><div class="stat-value amber" id="stat-max-slew">&mdash;</div></div>
+<div class="stat-card"><div class="stat-label">RMS Error</div><div class="stat-value emerald" id="stat-rms">&mdash;</div></div>
+<div class="stat-card"><div class="stat-label">Total Versine</div><div class="stat-value" id="stat-total-versine">&mdash;</div></div>
+<div class="stat-card"><div class="stat-label">&sum; Existing</div><div class="stat-value" id="stat-sum-exg">&mdash;</div></div>
+<div class="stat-card"><div class="stat-label">&sum; Proposed</div><div class="stat-value" id="stat-sum-pro">&mdash;</div></div>
+</div>
+<div class="tabs">
+<button class="tab-btn active" data-tab="tab-grid"><i class="fa-solid fa-table-list"></i> Alignment Grid</button>
+<button class="tab-btn" data-tab="tab-charts"><i class="fa-solid fa-chart-line"></i> Graphical Profiles</button>
+</div>
+<div class="tab-content active" id="tab-grid"><div class="grid-wrapper">
+<table id="data-table"><thead><tr><th>Stn</th><th>Existing (mm)</th><th>Proposed (mm)</th><th>Diff (D)</th><th>1st Sum (E)</th><th>2nd Sum (F)</th><th>Raw Slew (G)</th><th>Lin Corr (H)</th><th>Corr. Slew (I)</th></tr></thead>
+<tbody id="table-body"><tr><td colspan="9" style="color:var(--text-muted);padding:40px;">Click "Simple Sample" or "Compound Sample" to begin.</td></tr></tbody>
+<tfoot id="table-foot" style="display:none;"><tr><td>Total</td><td id="foot-exg">0</td><td id="foot-pro">0</td><td colspan="6"></td></tr></tfoot>
+</table></div></div>
+<div class="tab-content" id="tab-charts"><div class="charts-grid">
+<div class="chart-container"><h3><i class="fa-solid fa-signature"></i> Versine Profile &mdash; Existing vs. Multi-Zone Fit</h3><div class="chart-body"><canvas id="chart-versines"></canvas></div></div>
+<div class="chart-container"><h3><i class="fa-solid fa-arrows-left-right"></i> Slew Profile &mdash; Required Track Shift</h3><div class="chart-body"><canvas id="chart-slew"></canvas></div></div>
+</div></div>
+</div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+/* ===== SAMPLE DATA ===== */
+const SAMPLE_NOISY={stns:[],versines:[0,0,1,-1,0,4,11,14,22,24,31,34,42,38,41,39,42,40,38,41,40,39,42,41,38,40,41,39,40,42,38,36,29,26,19,16,9,6,1,0,0]};
+for(let i=5;i>=1;i--)SAMPLE_NOISY.stns.push('-'+i);for(let i=0;i<=30;i++)SAMPLE_NOISY.stns.push(''+i);for(let i=1;i<=5;i++)SAMPLE_NOISY.stns.push('+'+i);
+
+const SAMPLE_COMPOUND={stns:[],versines:[0,0,0,-5,5,9,17,20,24,29,35,37,42,39,40,40,41,41,41,42,40,40,40,40,40,37,34,30,32,30,32,29,29,32,28,31,30,29,32,28,31,28,31,30,31,31,35,41,47,51,52,54,54,51,54,51,53,54,54,51,51,54,54,53,50,48,44,42,40,43,40,40,42,40,40,40,39,40,41,41,37,40,38,39,37,39,39,38,39,41,40,40,39,40,37,41,41,40,42,42,41,42,41,42,41,42,39,42,41,41,38,39,42,38,40,41,42,37,41,40,38,41,39,41,38,42,39,38,42,38,39,41,40,42,41,41,41,41,40,41,39,41,37,40,40,40,38,40,40,37,40,38,37,37,39,39,37,42,40,38,39,38,39,38,38,39,38,40,40,36,41,39,39,43,41,43,43,42,43,43,40,42,42,43,42,42,43,40,39,43,40,39,32,24,19,11,5,0,0,0]};
+for(let i=3;i>=1;i--)SAMPLE_COMPOUND.stns.push('-'+i);for(let i=0;i<=193;i++)SAMPLE_COMPOUND.stns.push(''+i);for(let i=1;i<=3;i++)SAMPLE_COMPOUND.stns.push('+'+i);
+
+/* ===== STATE ===== */
+let curveData=[];let chartVersines=null;let chartSlew=null;
+const tableBody=document.getElementById('table-body');
+const tableFoot=document.getElementById('table-foot');
+const btnGenerate=document.getElementById('btn-generate');
+const btnOptimize=document.getElementById('btn-optimize');
+const btnLoadSample=document.getElementById('btn-load-sample');
+const btnLoadCompound=document.getElementById('btn-load-compound');
+const btnClear=document.getElementById('btn-clear');
+const optStatus=document.getElementById('opt-status');
+const spinner=document.getElementById('spinner');
+
+/* ===== TABS ===== */
+document.querySelectorAll('.tab-btn').forEach(btn=>{btn.addEventListener('click',()=>{document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));btn.classList.add('active');document.getElementById(btn.dataset.tab).classList.add('active');if(btn.dataset.tab==='tab-charts'){if(chartVersines)chartVersines.resize();if(chartSlew)chartSlew.resize();}});});
+
+/* ===== CHARTS ===== */
+function initCharts(){
+const mkOpts=(yLabel)=>({responsive:true,maintainAspectRatio:false,animation:{duration:600,easing:'easeOutQuart'},scales:{y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#8b9dc3',font:{size:11}},title:{display:true,text:yLabel,color:'#8b9dc3'}},x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#8b9dc3',font:{size:10},maxRotation:0}}},plugins:{legend:{labels:{color:'#f0f4fc',font:{size:12}}}}});
+chartVersines=new Chart(document.getElementById('chart-versines'),{type:'line',data:{labels:[],datasets:[{label:'Existing Versine',data:[],borderColor:'#f87171',backgroundColor:'rgba(248,113,113,0.08)',borderWidth:2,tension:0.2,pointRadius:2,pointHoverRadius:5,fill:false},{label:'Proposed (Multi-Zone)',data:[],borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,0.08)',borderWidth:3,tension:0,pointRadius:0,pointHoverRadius:5,fill:false}]},options:mkOpts('Versine (mm)')});
+chartSlew=new Chart(document.getElementById('chart-slew'),{type:'line',data:{labels:[],datasets:[{label:'Corrected Slew',data:[],borderColor:'#8b5cf6',backgroundColor:'rgba(139,92,246,0.1)',borderWidth:2.5,tension:0.3,pointRadius:0,pointHoverRadius:5,fill:true}]},options:mkOpts('Slew (mm)')});}
+
+/* ===== NELDER-MEAD OPTIMIZER ===== */
+function nelderMead(fn,x0,opts={}){
+const{maxIter=3000,tol=1e-11,alpha=1,gamma=2,rho=0.5,sigma=0.5}=opts;
+const n=x0.length;let simplex=[{x:[...x0],fx:fn(x0)}];
+for(let i=0;i<n;i++){let xi=[...x0];const val=Math.abs(xi[i]);const step=(val<1e-6)?1.0:Math.min(2.0,Math.max(0.5,val*0.05));xi[i]+=step;simplex.push({x:xi,fx:fn(xi)});}
+for(let iter=0;iter<maxIter;iter++){simplex.sort((a,b)=>a.fx-b.fx);
+if(Math.abs(simplex[n].fx-simplex[0].fx)<tol)break;
+let centroid=new Array(n).fill(0);for(let i=0;i<n;i++)for(let j=0;j<n;j++)centroid[j]+=simplex[i].x[j];
+centroid=centroid.map(c=>c/n);const worst=simplex[n],secWorst=simplex[n-1],best=simplex[0];
+let xr=centroid.map((c,j)=>c+alpha*(c-worst.x[j]));let fr=fn(xr);
+if(fr<secWorst.fx&&fr>=best.fx){simplex[n]={x:xr,fx:fr};continue;}
+if(fr<best.fx){let xe=centroid.map((c,j)=>c+gamma*(xr[j]-c));let fe=fn(xe);simplex[n]=fe<fr?{x:xe,fx:fe}:{x:xr,fx:fr};continue;}
+let xc=centroid.map((c,j)=>c+rho*(worst.x[j]-c));let fc=fn(xc);
+if(fc<worst.fx){simplex[n]={x:xc,fx:fc};continue;}
+for(let i=1;i<=n;i++){simplex[i].x=simplex[i].x.map((v,j)=>best.x[j]+sigma*(v-best.x[j]));simplex[i].fx=fn(simplex[i].x);}}
+simplex.sort((a,b)=>a.fx-b.fx);return{x:simplex[0].x,fx:simplex[0].fx};}
+
+/* ===== MULTI-ZONE GENERATOR ===== */
+/* params layout for M zones: [start, ls1, vc1, lc1, ls12, vc2, lc2, ..., ls_exit]
+   Total params = 3M + 2
+   Zone z (0-indexed): spiral=params[1+3*z], vc=params[2+3*z], lc=params[3+3*z]
+   Exit spiral = params[3*M+1] */
+function generateMultiZone(params,M,N){
+const vPro=new Array(N).fill(0);
+let pos=params[0];let prevVc=0;const segs=[];
+for(let z=0;z<M;z++){
+const sLen=params[1+3*z],vc=params[2+3*z],cLen=params[3+3*z];
+segs.push({p:pos,l:sLen,v0:prevVc,v1:vc});pos+=sLen;
+segs.push({p:pos,l:cLen,v0:vc,v1:vc});pos+=cLen;
+prevVc=vc;}
+segs.push({p:pos,l:params[3*M+1],v0:prevVc,v1:0});
+for(let i=0;i<N;i++){
+if(i<params[0])continue;
+for(const s of segs){
+if(s.l>0&&i>=s.p&&i<s.p+s.l){
+const f=(i-s.p)/s.l;
+vPro[i]=s.v0+(s.v1-s.v0)*Math.max(0,Math.min(1,f));break;}}}
+return vPro;}
+
+/* ===== SLEW CALCULATION ===== */
+function calculateSlew(vEx,vPro){
+const N=vEx.length;const diff=vPro.map((v,i)=>v-vEx[i]);
+const firstSum=[],secondSum=[];let cumE=0,cumF=0;
+for(let i=0;i<N;i++){cumE+=diff[i];firstSum.push(cumE);secondSum.push(cumF);cumF+=cumE;}
+const rawSlew=secondSum.map(f=>-2*f);const lastRaw=rawSlew[N-1];
+const linCorr=rawSlew.map((_,i)=>lastRaw*i/(N-1));
+const corrSlew=rawSlew.map((g,i)=>g-linCorr[i]);
+return{diff,firstSum,secondSum,rawSlew,linCorr,corrSlew};}
+
+/* ===== INTEGER ROUNDING ===== */
+function roundPreservingSums(vFloat,vEx,aStart,aEnd){
+const N=vFloat.length;
+// 1. Dithering (Error-diffusion rounding) to prevent systematic bias on plateaus
+const x=[];let cumErr=0;
+for(let i=0;i<N;i++){
+const val=vFloat[i]+cumErr;
+const rounded=Math.round(val);
+cumErr=val-rounded;
+x.push(rounded);}
+const targetSum=vEx.reduce((a,b)=>a+b,0);
+const weights=Array.from({length:N},(_,i)=>N-i);
+const targetWsum=vEx.reduce((s,v,i)=>s+weights[i]*v,0);
+/* Build active indices - only modify stations within curve zone */
+const active=[];for(let i=Math.max(0,aStart);i<=Math.min(N-1,aEnd);i++)active.push(i);
+for(let iter=0;iter<100;iter++){const curSum=x.reduce((a,b)=>a+b,0);const curWsum=x.reduce((s,v,i)=>s+weights[i]*v,0);
+const diffS=targetSum-curSum;const diffW=targetWsum-curWsum;
+if(diffS===0&&diffW===0)break;const error=vFloat.map((v,i)=>v-x[i]);
+if(diffS!==0){const step=diffS>0?1:-1;let bestIdx=active[0],bestErr=-Infinity;
+for(const i of active){const e=step>0?error[i]:-error[i];if(e>bestErr){bestErr=e;bestIdx=i;}}
+x[bestIdx]+=step;continue;}
+if(diffW!==0){let bestPair=null,bestScore=-Infinity;
+for(const i of active)for(const j of active){
+if(i===j)continue;
+const wChange=weights[i]-weights[j]; // equals j - i (actual change in curWsum)
+if(Math.sign(wChange)!==Math.sign(diffW))continue;
+const stepSize=Math.abs(wChange);
+const remaining=Math.abs(diffW)-stepSize;
+if(remaining<0)continue;
+const score=stepSize+0.1*(error[i]-error[j]);
+if(score>bestScore){bestScore=score;bestPair=[i,j];}}
+if(bestPair){x[bestPair[0]]+=1;x[bestPair[1]]-=1;}
+else{
+let fallbackPair=null,bestRed=0;
+for(const i of active)for(const j of active){
+if(i===j)continue;
+const wChange=weights[i]-weights[j];
+if(Math.sign(wChange)!==Math.sign(diffW))continue;
+const red=Math.abs(diffW)-Math.abs(diffW-wChange);
+if(red>bestRed){bestRed=red;fallbackPair=[i,j];}}
+if(fallbackPair){x[fallbackPair[0]]+=1;x[fallbackPair[1]]-=1;}else break;}}}return x;}
+
+/* ===== AUTO ZONE DETECTION ===== */
+function autoDetectZones(vEx,firstNZ,lastNZ){
+const N=vEx.length;const cLen=lastNZ-firstNZ+1;
+if(cLen<15)return{M:1,zones:[{start:firstNZ,end:lastNZ,mean:Math.max(...vEx),len:cLen}]};
+/* Smooth with moving average */
+const win=5;const half=2;
+const sm=new Array(N).fill(0);
+for(let i=firstNZ;i<=lastNZ;i++){let s=0,c=0;
+for(let j=Math.max(firstNZ,i-half);j<=Math.min(lastNZ,i+half);j++){s+=vEx[j];c++;}
+sm[i]=s/c;}
+/* Compute slope magnitude (3-point central derivative) */
+const slope=new Array(N).fill(0);
+for(let i=firstNZ+1;i<lastNZ;i++){slope[i]=Math.abs(sm[i+1]-sm[i-1])/2;}
+/* Adaptive threshold from median slope */
+const sv=[];for(let i=firstNZ;i<=lastNZ;i++)if(slope[i]>0)sv.push(slope[i]);
+sv.sort((a,b)=>a-b);const medS=sv[Math.floor(sv.length*0.5)]||1;
+const slopeThr=Math.max(1.2,medS*2.5);
+/* Classify flat (arc) vs transition */
+const isArc=new Array(N).fill(false);
+for(let i=firstNZ;i<=lastNZ;i++){let a=0,c=0;
+for(let j=Math.max(firstNZ,i-1);j<=Math.min(lastNZ,i+1);j++){a+=slope[j];c++;}
+isArc[i]=(a/c)<slopeThr;}
+/* Extract arc regions with minimum length */
+const minLen=Math.max(4,Math.round(cLen*0.02));
+const arcs=[];let inA=false,aS=0;
+for(let i=firstNZ;i<=lastNZ+1;i++){
+if(i<=lastNZ&&isArc[i]&&!inA){inA=true;aS=i;}
+if((i>lastNZ||!isArc[i])&&inA){if(i-aS>=minLen){let s=0;for(let j=aS;j<i;j++)s+=sm[j];
+arcs.push({start:aS,end:i-1,mean:s/(i-aS),len:i-aS});}inA=false;}}
+if(arcs.length===0)return{M:1,zones:[{start:firstNZ,end:lastNZ,mean:Math.max(...vEx),len:cLen}]};
+/* Merge adjacent arcs with similar mean versine (within 4mm and gap < 8 stns) */
+const zones=[{...arcs[0]}];
+for(let i=1;i<arcs.length;i++){const prev=zones[zones.length-1];
+if(Math.abs(arcs[i].mean-prev.mean)<4&&arcs[i].start-prev.end<8){
+const tl=prev.len+arcs[i].len;prev.mean=(prev.mean*prev.len+arcs[i].mean*arcs[i].len)/tl;
+prev.end=arcs[i].end;prev.len=tl;
+}else{zones.push({...arcs[i]});}}
+return{M:zones.length,zones};}
+
+/* ===== MULTI-ZONE OPTIMIZER ===== */
+function optimizeMultiZone(vEx,M,slewLimit){
+const N=vEx.length;
+const totalVersine=vEx.reduce((a,b)=>a+b,0);
+const weights=Array.from({length:N},(_,i)=>N-i);
+const targetWsum=vEx.reduce((s,v,i)=>s+weights[i]*v,0);
+let firstNZ=0,lastNZ=N-1;
+for(let i=0;i<N;i++)if(Math.abs(vEx[i])>1){firstNZ=i;break;}
+for(let i=N-1;i>=0;i--)if(Math.abs(vEx[i])>1){lastNZ=i;break;}
+const curveLen=lastNZ-firstNZ;const zoneLen=Math.max(3,curveLen/M);
+/* Auto-detect zone boundaries for smart initialization */
+const detected=autoDetectZones(vEx,firstNZ,lastNZ);
+const x0=[Math.max(0,firstNZ-1)];
+if(detected.zones.length>=M){
+/* Use detected zone boundaries and mean versines for seeding */
+for(let z=0;z<M;z++){const zone=detected.zones[z];
+const spiralLen=(z===0)?Math.max(3,zone.start-firstNZ):Math.max(2,zone.start-detected.zones[z-1].end);
+x0.push(spiralLen);x0.push(zone.mean);
+x0.push(Math.max(2,zone.end-zone.start+1));}
+x0.push(Math.max(3,lastNZ-detected.zones[M-1].end));
+}else{
+/* Fallback: equal zone splitting with data-driven transitions */
+const maxVAll=Math.max(...vEx.map(Math.abs));
+let dEL=Math.max(3,Math.round(curveLen*0.2));
+for(let i=firstNZ;i<=lastNZ;i++){if(Math.abs(vEx[i])>=0.75*maxVAll){dEL=Math.max(3,i-firstNZ+1);break;}}
+let dXL=Math.max(3,Math.round(curveLen*0.2));
+for(let i=lastNZ;i>=firstNZ;i--){if(Math.abs(vEx[i])>=0.75*maxVAll){dXL=Math.max(3,lastNZ-i+1);break;}}
+for(let z=0;z<M;z++){const zS=firstNZ+Math.round(z*zoneLen),zE=firstNZ+Math.round((z+1)*zoneLen);
+let maxV=0;for(let i=zS;i<zE&&i<N;i++){if(Math.abs(vEx[i])>Math.abs(maxV))maxV=vEx[i];}
+x0.push((z===0)?dEL:Math.max(3,Math.round(zoneLen*0.2)));
+x0.push(maxV||1);
+x0.push((M===1)?Math.max(2,curveLen-dEL-dXL):Math.max(2,Math.round(zoneLen*0.6)));}
+x0.push((M===1)?dXL:Math.max(3,Math.round(zoneLen*0.2)));}
+/* Objective */
+function objective(params){
+let penalty=0;
+for(let z=0;z<M;z++){
+if(params[1+3*z]<0.3)penalty+=1e7*(0.3-params[1+3*z])**2;
+if(params[3+3*z]<0.3)penalty+=1e7*(0.3-params[3+3*z])**2;}
+if(params[3*M+1]<0.3)penalty+=1e7*(0.3-params[3*M+1])**2;
+if(params[0]<firstNZ-1)penalty+=1e7*(firstNZ-1-params[0])**2;
+let tl=0;for(let z=0;z<M;z++){tl+=params[1+3*z]+params[3+3*z];}tl+=params[3*M+1];
+if(params[0]+tl>N)penalty+=1e7*(params[0]+tl-N)**2;
+const vPro=generateMultiZone(params,M,N);
+// Zero out straight portions inside objective function
+const curveStart=Math.max(0,firstNZ,Math.round(params[0]));
+let curveEnd=curveStart;for(let z=0;z<M;z++){curveEnd+=Math.ceil(params[1+3*z])+Math.ceil(params[3+3*z]);}
+curveEnd+=Math.ceil(params[3*M+1]);curveEnd=Math.min(N-1,lastNZ,curveEnd);
+for(let i=0;i<curveStart;i++)vPro[i]=0;
+for(let i=curveEnd+1;i<N;i++)vPro[i]=0;
+let sqErr=0;for(let i=0;i<N;i++)sqErr+=(vPro[i]-vEx[i])**2;
+const proSum=vPro.reduce((a,b)=>a+b,0);
+const proWsum=vPro.reduce((s,v,i)=>s+weights[i]*v,0);
+const sumPen=(proSum-totalVersine)**2;
+const wsumPen=(proWsum-targetWsum)**2;
+const corrSlew=calculateSlew(vEx,vPro).corrSlew;
+let slewPen=1.0*corrSlew.reduce((s,v)=>s+v**2,0)/N;
+if(slewLimit!=null){
+for(let i=0;i<N;i++){const exc=Math.abs(corrSlew[i])-slewLimit;if(exc>0)slewPen+=500*(exc**2);}}
+let straightPen=0;
+for(let i=0;i<firstNZ;i++)straightPen+=vPro[i]*vPro[i];
+for(let i=lastNZ+1;i<N;i++)straightPen+=vPro[i]*vPro[i];
+return sqErr+5000*sumPen+500*wsumPen+slewPen+1000*straightPen+penalty;}
+const result=nelderMead(objective,x0,{maxIter:Math.max(12000,4000*M),tol:1e-6});
+const p=result.x.slice();
+for(let z=0;z<M;z++){p[1+3*z]=Math.max(0.5,p[1+3*z]);p[3+3*z]=Math.max(0.5,p[3+3*z]);}
+p[3*M+1]=Math.max(0.5,p[3*M+1]);
+const vProCont=generateMultiZone(p,M,N);
+/* Zero out straight portions - rounding restricted to data zone only */
+const curveStart=Math.max(0,firstNZ,Math.round(p[0]));
+let curveEnd=curveStart;for(let z=0;z<M;z++){curveEnd+=Math.ceil(p[1+3*z])+Math.ceil(p[3+3*z]);}
+curveEnd+=Math.ceil(p[3*M+1]);curveEnd=Math.min(N-1,lastNZ,curveEnd);
+for(let i=0;i<curveStart;i++)vProCont[i]=0;
+for(let i=curveEnd+1;i<N;i++)vProCont[i]=0;
+const vProInt=roundPreservingSums(vProCont,vEx,curveStart,curveEnd);
+const slewResult=calculateSlew(vEx,vProInt);
+const maxSlewVal=Math.max(...slewResult.corrSlew.map(Math.abs));
+let rmsSum=0;for(let i=0;i<N;i++)rmsSum+=(vProInt[i]-vEx[i])**2;
+const rms=Math.sqrt(rmsSum/N);
+return{params:p,M:M,vProCont,vProInt,slewResult,maxSlewVal,rms,
+sumExg:totalVersine,sumPro:vProInt.reduce((a,b)=>a+b,0)};}
+
+/* ===== UI HELPERS ===== */
+function showToast(msg,type){const t=document.getElementById('toast');t.textContent=msg;t.className='toast toast-'+type+' show';setTimeout(()=>t.classList.remove('show'),4000);}
+function showStatus(msg,type){optStatus.textContent=msg;optStatus.className='status-msg '+type+' show';}
+function clearStatus(){optStatus.className='status-msg';}
+
+function addParamItem(container,label,value,colorClass){
+const d=document.createElement('div');d.className='param-item';
+d.innerHTML='<div class="param-label">'+label+'</div><div class="param-value '+colorClass+'">'+value+'</div>';
+container.appendChild(d);}
+
+function displayParams(result,chordLen){
+const c=document.getElementById('params-container');c.innerHTML='';
+const M=result.M,p=result.params;
+const startIdx=Math.round(Math.max(0,Math.min(p[0],curveData.length-1)));
+addParamItem(c,'Curve Start','Stn '+curveData[startIdx].stn,'');
+for(let z=0;z<M;z++){
+if(M>1){const hdr=document.createElement('div');hdr.className='zone-header';hdr.textContent='Zone '+(z+1);c.appendChild(hdr);}
+const vc=p[2+3*z],absVc=Math.abs(vc);
+const radius=absVc>0.1?(chordLen*chordLen*1000)/(8*absVc):Infinity;
+const sLen=p[1+3*z],cLen=p[3+3*z];
+const spiralLabel=z===0?'Entry Spiral':'Transition '+z+'\u2192'+(z+1);
+addParamItem(c,spiralLabel,(sLen*chordLen/2).toFixed(0)+' m ('+sLen.toFixed(1)+' stns)','violet');
+addParamItem(c,'Radius'+(M>1?' '+(z+1):''),(radius<99999?radius.toFixed(0)+' m':'\u221E'),'blue');
+addParamItem(c,'Versine'+(M>1?' '+(z+1):''),vc.toFixed(1)+' mm','emerald');
+addParamItem(c,'Circular'+(M>1?' '+(z+1):''),(cLen*chordLen/2).toFixed(0)+' m ('+cLen.toFixed(1)+' stns)','amber');}
+const exitLen=p[3*M+1];
+addParamItem(c,'Exit Spiral',(exitLen*chordLen/2).toFixed(0)+' m ('+exitLen.toFixed(1)+' stns)','violet');}
+
+function loadData(stns,versines){curveData=stns.map((stn,i)=>({stn,exg:versines[i]||0,pro:0,diff:0,firstSum:0,secondSum:0,rawSlew:0,linCorr:0,corrSlew:0}));recalculate();renderTable();updateCharts();updateStats();btnOptimize.disabled=false;document.getElementById('btn-auto-detect').disabled=false;document.getElementById('params-card').style.display='none';}
+function recalculate(){const N=curveData.length;if(N===0)return;const vEx=curveData.map(r=>r.exg);const vPro=curveData.map(r=>r.pro);const{diff,firstSum,secondSum,rawSlew,linCorr,corrSlew}=calculateSlew(vEx,vPro);curveData.forEach((row,i)=>{row.diff=diff[i];row.firstSum=firstSum[i];row.secondSum=secondSum[i];row.rawSlew=rawSlew[i];row.linCorr=linCorr[i];row.corrSlew=corrSlew[i];});}
+function renderTable(){if(curveData.length===0)return;tableFoot.style.display='';tableBody.innerHTML='';
+curveData.forEach((row,idx)=>{const tr=document.createElement('tr');
+let slewCls='';if(row.corrSlew>0.5)slewCls='slew-pos';else if(row.corrSlew<-0.5)slewCls='slew-neg';
+tr.innerHTML='<td>'+row.stn+'</td><td><input type="number" class="cell-input cell-exg" data-idx="'+idx+'" value="'+row.exg+'" placeholder="0"></td><td>'+row.pro+'</td><td>'+row.diff+'</td><td>'+row.firstSum+'</td><td>'+row.secondSum+'</td><td>'+row.rawSlew.toFixed(1)+'</td><td>'+row.linCorr.toFixed(1)+'</td><td class="'+slewCls+'">'+row.corrSlew.toFixed(1)+'</td>';
+tableBody.appendChild(tr);});
+document.querySelectorAll('.cell-exg').forEach(input=>{input.addEventListener('change',e=>{const idx=parseInt(e.target.dataset.idx);curveData[idx].exg=parseInt(e.target.value)||0;recalculate();renderTable();updateCharts();updateStats();});});
+document.getElementById('foot-exg').textContent=curveData.reduce((s,r)=>s+r.exg,0);
+document.getElementById('foot-pro').textContent=curveData.reduce((s,r)=>s+r.pro,0);}
+function updateCharts(){if(curveData.length===0)return;const labels=curveData.map(r=>r.stn);
+chartVersines.data.labels=labels;chartVersines.data.datasets[0].data=curveData.map(r=>r.exg);
+chartVersines.data.datasets[1].data=curveData.map(r=>r.pro);chartVersines.update();
+chartSlew.data.labels=labels;chartSlew.data.datasets[0].data=curveData.map(r=>r.corrSlew);chartSlew.update();}
+function updateStats(){const N=curveData.length;document.getElementById('stat-total-stns').textContent=N||'\u2014';if(N===0)return;
+const maxS=Math.max(...curveData.map(r=>Math.abs(r.corrSlew)));
+document.getElementById('stat-max-slew').textContent=Math.round(maxS)+' mm';
+document.getElementById('stat-total-versine').textContent=curveData.reduce((s,r)=>s+r.exg,0)+' mm';
+document.getElementById('stat-sum-exg').textContent=curveData.reduce((s,r)=>s+r.exg,0);
+document.getElementById('stat-sum-pro').textContent=curveData.reduce((s,r)=>s+r.pro,0);}
+
+/* ===== EVENT HANDLERS ===== */
+btnLoadSample.addEventListener('click',()=>{loadData(SAMPLE_NOISY.stns,SAMPLE_NOISY.versines);document.getElementById('num-zones').value='1';showToast('Simple curve sample loaded \u2014 click Run Multi-Zone Fit!','success');});
+btnLoadCompound.addEventListener('click',()=>{loadData(SAMPLE_COMPOUND.stns,SAMPLE_COMPOUND.versines);
+/* Auto-detect zones on compound data */
+const vTmp=curveData.map(r=>r.exg);let fN=0,lN=vTmp.length-1;
+for(let i=0;i<vTmp.length;i++)if(Math.abs(vTmp[i])>2){fN=i;break;}
+for(let i=vTmp.length-1;i>=0;i--)if(Math.abs(vTmp[i])>2){lN=i;break;}
+const det=autoDetectZones(vTmp,fN,lN);document.getElementById('num-zones').value=det.M;
+let msg='Compound curve loaded \u2014 '+det.M+' zones auto-detected: ';
+msg+=det.zones.map((z,i)=>'Z'+(i+1)+'(~'+Math.round(z.mean)+'mm)').join(', ');
+showToast(msg,'success');});
+/* Auto-detect zones button */
+document.getElementById('btn-auto-detect').addEventListener('click',()=>{
+if(curveData.length===0){showToast('Load data first.','error');return;}
+const vTmp=curveData.map(r=>r.exg);
+if(vTmp.reduce((a,b)=>a+b,0)===0){showToast('Enter versine data first.','error');return;}
+let fN=0,lN=vTmp.length-1;
+for(let i=0;i<vTmp.length;i++)if(Math.abs(vTmp[i])>2){fN=i;break;}
+for(let i=vTmp.length-1;i>=0;i--)if(Math.abs(vTmp[i])>2){lN=i;break;}
+const det=autoDetectZones(vTmp,fN,lN);
+document.getElementById('num-zones').value=det.M;
+let msg='Detected '+det.M+' zone'+(det.M>1?'s':'')+': ';
+msg+=det.zones.map((z,i)=>{const s1=curveData[z.start]?curveData[z.start].stn:'?';
+const s2=curveData[z.end]?curveData[z.end].stn:'?';
+return 'Zone '+(i+1)+' (stn '+s1+'-'+s2+', ~'+Math.round(z.mean)+'mm)';}).join(', ');
+showToast(msg,'success');});
+btnGenerate.addEventListener('click',()=>{const before=parseInt(document.getElementById('stns-before').value)||5;const curve=parseInt(document.getElementById('stns-curve').value)||31;const after=parseInt(document.getElementById('stns-after').value)||5;const stns=[],versines=[];for(let i=before;i>=1;i--){stns.push('-'+i);versines.push(0);}for(let i=0;i<curve;i++){stns.push(''+i);versines.push(0);}for(let i=1;i<=after;i++){stns.push('+'+i);versines.push(0);}loadData(stns,versines);showToast('Grid generated \u2014 enter versines and run optimizer.','success');});
+btnOptimize.addEventListener('click',()=>{if(curveData.length===0)return;
+const vEx=curveData.map(r=>r.exg);
+if(vEx.reduce((a,b)=>a+b,0)===0){showStatus('All existing versines are 0.','warning');return;}
+const M=parseInt(document.getElementById('num-zones').value)||1;
+const slewLimitVal=document.getElementById('slew-limit').value.trim();
+const slewLimit=slewLimitVal!==''?parseFloat(slewLimitVal):null;
+const chordLen=parseFloat(document.getElementById('chord-length').value)||20;
+clearStatus();spinner.classList.add('show');
+setTimeout(()=>{try{
+const result=optimizeMultiZone(vEx,M,slewLimit);
+curveData.forEach((row,i)=>{row.pro=result.vProInt[i];});
+recalculate();renderTable();updateCharts();updateStats();
+document.getElementById('stat-rms').textContent=result.rms.toFixed(2);
+displayParams(result,chordLen);
+document.getElementById('params-card').style.display='';
+showStatus('Optimization complete! Zones: '+M+' | Max Slew: '+Math.round(result.maxSlewVal)+' mm | RMS Error: '+result.rms.toFixed(2)+' mm',result.maxSlewVal>(slewLimit||9999)?'warning':'success');
+}catch(err){showStatus('Optimization failed: '+err.message,'error');console.error(err);}
+finally{spinner.classList.remove('show');}},50);});
+btnClear.addEventListener('click',()=>{curveData=[];tableBody.innerHTML='<tr><td colspan="9" style="color:var(--text-muted);padding:40px;">Click "Simple Sample" or "Compound Sample" to begin.</td></tr>';tableFoot.style.display='none';btnOptimize.disabled=true;document.getElementById('btn-auto-detect').disabled=true;document.getElementById('params-card').style.display='none';clearStatus();['stat-max-slew','stat-total-versine','stat-total-stns','stat-rms','stat-sum-exg','stat-sum-pro'].forEach(id=>{document.getElementById(id).textContent='\u2014';});if(chartVersines){chartVersines.data.labels=[];chartVersines.data.datasets.forEach(d=>d.data=[]);chartVersines.update();}if(chartSlew){chartSlew.data.labels=[];chartSlew.data.datasets[0].data=[];chartSlew.update();}});
+window.addEventListener('DOMContentLoaded',()=>{initCharts();});
+</script>
+</body>
+</html>

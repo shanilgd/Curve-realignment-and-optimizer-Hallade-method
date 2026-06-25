@@ -18,5 +18,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onUpdateProgress: (callback) => ipcRenderer.on('update-progress', (_event, percent) => callback(percent)),
     onUpdateDownloaded: (callback) => ipcRenderer.on('update-downloaded', () => callback()),
     onUpdateNotAvailable: (callback) => ipcRenderer.on('update-not-available', () => callback()),
-    onUpdateError: (callback) => ipcRenderer.on('update-error', (event, err) => callback(err))
+    onUpdateError: (callback) => ipcRenderer.on('update-error', (event, err) => callback(err)),
+    exportTampingExcel: (data) => ipcRenderer.invoke('export-tamping-excel', data)
 });

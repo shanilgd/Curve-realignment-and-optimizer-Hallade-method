@@ -1,7 +1,7 @@
 {
   "name": "curve-realignment-calculator",
   "productName": "Railway Curve Realignment Tool",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "Railway Curve Realignment using the Hallade Method and SciPy Optimization",
   "main": "main.js",
   "scripts": {
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.3",
+    "exceljs": "^4.4.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

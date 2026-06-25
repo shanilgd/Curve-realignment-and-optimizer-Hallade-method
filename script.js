@@ -1,6 +1,25 @@
 window.addEventListener('error', function(e) { window.electronAPI.logError(e.message + ' at ' + e.filename + ':' + e.lineno); });
 // Global data structure
+// ==========================================
+// App Initialization
+// ==========================================
+async function initAppVersion() {
+    if (window.electronAPI && window.electronAPI.getVersion) {
+        try {
+            const version = await window.electronAPI.getVersion();
+            const tag = document.getElementById('app-version-tag');
+            const credits = document.getElementById('credits-version');
+            if (tag) tag.textContent = 'v' + version;
+            if (credits) credits.textContent = version;
+        } catch(e) {
+            console.error('Failed to get app version:', e);
+        }
+    }
+}
+initAppVersion();
+
 let curveData = [];
+let tampingData = [];
 
 // Chart instances
 let chartVersines = null;
@@ -9,8 +28,12 @@ let chartSlews = null;
 // DOM Elements
 const tabTable = document.getElementById('tab-table');
 const tabCharts = document.getElementById('tab-charts');
+const tabLayout = document.getElementById('tab-layout');
+const tabTamping = document.getElementById('tab-tamping');
 const contentTable = document.getElementById('content-table');
 const contentCharts = document.getElementById('content-charts');
+const contentLayout = document.getElementById('content-layout');
+const contentTamping = document.getElementById('content-tamping');
 
 const btnGenerate = document.getElementById('btn-generate-table');
 const btnDownloadTemplate = document.getElementById('btn-download-template');
@@ -36,19 +59,100 @@ const statSmoothness = document.getElementById('stat-smoothness');
 tabTable.addEventListener('click', () => {
     tabTable.classList.add('active');
     tabCharts.classList.remove('active');
+    tabLayout.classList.remove('active');
+    if (tabTamping) tabTamping.classList.remove('active');
     contentTable.classList.add('active');
     contentCharts.classList.remove('active');
+    contentLayout.classList.remove('active');
+    if (tabTamping) tabTamping.classList.remove('active');
+    if (contentTamping) contentTamping.classList.remove('active');
 });
 
 tabCharts.addEventListener('click', () => {
     tabCharts.classList.add('active');
     tabTable.classList.remove('active');
+    tabLayout.classList.remove('active');
+    if (tabTamping) tabTamping.classList.remove('active');
     contentCharts.classList.add('active');
     contentTable.classList.remove('active');
+    contentLayout.classList.remove('active');
+    if (tabTamping) tabTamping.classList.remove('active');
+    if (contentTamping) contentTamping.classList.remove('active');
     
     // Resize/render charts to fit the container
     if (chartVersines) chartVersines.resize();
     if (chartSlews) chartSlews.resize();
+});
+
+
+if (tabTamping) {
+    tabTamping.addEventListener('click', () => {
+        tabTamping.classList.add('active');
+        tabTable.classList.remove('active');
+        tabCharts.classList.remove('active');
+        tabLayout.classList.remove('active');
+        
+        contentTamping.classList.add('active');
+        contentTable.classList.remove('active');
+        contentCharts.classList.remove('active');
+        contentLayout.classList.remove('active');
+        
+        if (curveData.length > 0) {
+            if (typeof generateTampingData === 'function') generateTampingData();
+        }
+    });
+}
+
+const tampingConstInput = document.getElementById('tamping-constant');
+if (tampingConstInput) {
+    tampingConstInput.addEventListener('input', () => {
+        if (curveData.length > 0 && typeof generateTampingData === 'function') generateTampingData();
+    });
+}
+
+const btnExportTamping = document.getElementById('btn-export-tamping');
+console.log('[TAMPING] btnExportTamping element:', btnExportTamping);
+if (btnExportTamping) {
+    btnExportTamping.addEventListener('click', async () => {
+        console.log('[TAMPING] Export button clicked');
+        console.log('[TAMPING] tampingData length:', tampingData ? tampingData.length : 'undefined');
+        if (!tampingData || tampingData.length === 0) {
+            console.log('[TAMPING] No data, returning');
+            showToast('No tamping data to export. Please generate data first.', 'error');
+            return;
+        }
+        try {
+            console.log('[TAMPING] Calling electronAPI.exportTampingExcel...');
+            const result = await window.electronAPI.exportTampingExcel({ rows: tampingData });
+            console.log('[TAMPING] Result:', result);
+            if (result && result.success) {
+                showToast('Tamping data exported successfully!', 'success');
+            } else if (result && !result.canceled && result.error) {
+                showToast('Export failed: ' + result.error, 'error');
+            }
+        } catch (err) {
+            console.error('[TAMPING] Export error:', err);
+            showToast('Export error: ' + err.message, 'error');
+        }
+    });
+} else {
+    console.error('[TAMPING] btn-export-tamping element NOT FOUND');
+}
+
+
+tabLayout.addEventListener('click', () => {
+    tabLayout.classList.add('active');
+    tabTable.classList.remove('active');
+    tabCharts.classList.remove('active');
+    if (tabTamping) tabTamping.classList.remove('active');
+    contentLayout.classList.add('active');
+    contentTable.classList.remove('active');
+    contentCharts.classList.remove('active');
+    if (contentTamping) contentTamping.classList.remove('active');
+    
+    // Regenerate layout data and reset view
+    layoutData = calculateLayoutData();
+    resetLayoutView();
 });
 
 // Setup Initial Blank Charts
@@ -344,25 +448,32 @@ btnClear.addEventListener('click', () => {
     
     optStatus.classList.add('hidden');
     if (tableFoot) tableFoot.classList.add('hidden');
+    
+    // Clear Curve layout
+    layoutData = { existing: [], proposed: [] };
+    drawLayout();
+    
+    // Clear Tamping machine data
+    tampingData = [];
+    if (typeof renderTampingTable === 'function') renderTampingTable();
 });
 
 // Slew Math Recalculation (Exactly matches Excel)
 function getSlewDirection(slew, exg) {
     if (Math.abs(slew) < 0.05) return "";
-    const isRH = (exg >= 0);
+    // Because diff = exg - pro, a negative slew ALWAYS means moving towards positive values (Right).
+    // A positive slew ALWAYS means moving towards negative values (Left).
+    // This is mathematically absolute and independent of whether the curve is RH or LH!
     if (slew < 0) {
-        return isRH ? "R" : "L";
+        return "R";
     } else {
-        return isRH ? "L" : "R";
+        return "L";
     }
 }
 
 function formatVal(val) {
     if (val === undefined || val === null || isNaN(val)) return "";
-    if (Math.abs(val - Math.round(val)) < 0.01) {
-        return Math.round(val).toString();
-    }
-    return parseFloat(val.toFixed(2)).toString();
+    return Math.round(val).toString();
 }
 
 function recalculate() {
@@ -419,6 +530,16 @@ function recalculate() {
     
     const totalStnsEl2 = document.getElementById('stat-total-stns');
     if (totalStnsEl2) totalStnsEl2.textContent = N;
+    
+    // Update layout data if helper is defined
+    if (typeof calculateLayoutData === 'function') {
+        layoutData = calculateLayoutData();
+        const contentLayout = document.getElementById('content-layout');
+const contentTamping = document.getElementById('content-tamping');
+        if (contentLayout && contentLayout.classList.contains('active')) {
+            drawLayout();
+        }
+    }
     
     let smoothVal = 0;
     let count = 0;
@@ -986,3 +1107,799 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+
+// ==========================================
+// Curve Layout — X-Scale Compression View
+// ==========================================
+let layoutData = { existing: [], proposed: [] };
+let zoom = 1.0;
+let panX = 0;
+let panY = 0;
+let isPanning = false;
+let startX = 0;
+let startY = 0;
+let xScale = 1.0;  // X-axis compression factor (1 = true, 0.1 = 1:10)
+let curveFlipped = false;  // Flip curve direction (mirror Y)
+
+function calculateLayoutData() {
+    if (curveData.length === 0) return { existing: [], proposed: [] };
+    
+    let d = 10;
+    if (curveData.length > 1) {
+        const stn0 = parseFloat(curveData[0].stn);
+        const stn1 = parseFloat(curveData[1].stn);
+        if (!isNaN(stn0) && !isNaN(stn1) && stn1 > stn0) {
+            d = stn1 - stn0;
+            if (d <= 5) d = 10;
+        }
+    }
+    
+    const N = curveData.length;
+    
+    // ---- Step 1: Angular integration for existing track (true 2D) ----
+    const ex2D = [];
+    let xE = 0, yE = 0, thetaE = 0;
+    curveData.forEach((row) => {
+        ex2D.push({ x: xE, y: yE, theta: thetaE });
+        const dTheta = (parseFloat(row.exg) || 0) / (500 * d);
+        thetaE += dTheta;
+        xE += d * Math.cos(thetaE);
+        yE += d * Math.sin(thetaE);
+    });
+    
+    // ---- Step 2: Angular integration for proposed track (true 2D) ----
+    const pr2D = [];
+    let xP = 0, yP = 0, thetaP = 0;
+    curveData.forEach((row) => {
+        pr2D.push({ x: xP, y: yP });
+        const dTheta = (parseFloat(row.pro) || 0) / (500 * d);
+        thetaP += dTheta;
+        xP += d * Math.cos(thetaP);
+        yP += d * Math.sin(thetaP);
+    });
+    
+    // ---- Step 3: Align proposed endpoints to existing ----
+    if (N >= 2) {
+        const exEnd = ex2D[N - 1];
+        const prEnd = pr2D[N - 1];
+        const exLen = Math.hypot(exEnd.x, exEnd.y);
+        const prLen = Math.hypot(prEnd.x, prEnd.y);
+        
+        if (prLen > 0.001 && exLen > 0.001) {
+            const exAngle = Math.atan2(exEnd.y, exEnd.x);
+            const prAngle = Math.atan2(prEnd.y, prEnd.x);
+            const dAngle = exAngle - prAngle;
+            const scale = exLen / prLen;
+            const cosA = Math.cos(dAngle);
+            const sinA = Math.sin(dAngle);
+            
+            pr2D.forEach(pt => {
+                const ox = pt.x, oy = pt.y;
+                pt.x = (ox * cosA - oy * sinA) * scale;
+                pt.y = (ox * sinA + oy * cosA) * scale;
+            });
+        }
+    }
+    
+    // ---- Step 4: Project both tracks into chord-aligned coordinates ----
+    // The chord goes from the first to the last existing station.
+    // X_chord = distance along chord direction, Y_chord = perpendicular offset.
+    // Then we REPLACE X_chord with arc length for uniform spacing.
+    
+    const x0 = ex2D[0].x, y0 = ex2D[0].y;
+    const xN = ex2D[N - 1].x, yN = ex2D[N - 1].y;
+    const chordAngle = Math.atan2(yN - y0, xN - x0);
+    const cosC = Math.cos(chordAngle);
+    const sinC = Math.sin(chordAngle);
+    
+    const existing = [];
+    const proposed = [];
+    
+    for (let i = 0; i < N; i++) {
+        const arcLen = i * d;  // Perfectly uniform arc-length spacing
+        
+        // Existing: perpendicular offset from chord
+        const dxE = ex2D[i].x - x0;
+        const dyE = ex2D[i].y - y0;
+        const perpE = -dxE * sinC + dyE * cosC;  // signed perp distance
+        
+        existing.push({
+            stn: curveData[i].stn,
+            exg: parseFloat(curveData[i].exg) || 0,
+            pro: curveData[i].pro,
+            slew: parseFloat(curveData[i].corrSlew) || 0,
+            x: arcLen,
+            y: perpE
+        });
+        
+        // Proposed: perpendicular offset from the SAME chord
+        const dxP = pr2D[i].x - x0;
+        const dyP = pr2D[i].y - y0;
+        const perpP = -dxP * sinC + dyP * cosC;
+        
+        proposed.push({
+            stn: curveData[i].stn,
+            x: arcLen,
+            y: perpP
+        });
+    }
+    
+    return { existing, proposed };
+}
+
+function getScaledLayoutData() {
+    const flipSign = curveFlipped ? -1 : 1;
+    
+    const exPts = layoutData.existing.map(pt => ({
+        ...pt,
+        x: pt.x * xScale,
+        y: pt.y * flipSign
+    }));
+    
+    const prPts = layoutData.proposed.map(pt => ({
+        ...pt,
+        x: pt.x * xScale,
+        y: pt.y * flipSign
+    }));
+    
+    return { exPts, prPts };
+}
+
+function resetLayoutView() {
+    const canvas = document.getElementById('chart-layout');
+    if (!canvas || layoutData.existing.length === 0) return;
+    
+    // Compute bounding box from the SCALED data so auto-fit works correctly
+    const { exPts, prPts } = getScaledLayoutData();
+    
+    const allX = [...exPts.map(p => p.x), ...prPts.map(p => p.x)];
+    const allY = [...exPts.map(p => p.y), ...prPts.map(p => p.y)];
+    
+    const minX = Math.min(...allX);
+    const maxX = Math.max(...allX);
+    const minY = Math.min(...allY);
+    const maxY = Math.max(...allY);
+    
+    const rangeX = maxX - minX || 1;
+    const rangeY = maxY - minY || 1;
+    
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    canvas.width = w;
+    canvas.height = h;
+    
+    const scaleX = (w * 0.85) / rangeX;
+    const scaleY = (h * 0.85) / rangeY;
+    zoom = Math.min(scaleX, scaleY);
+    
+    panX = w / 2 - centerX * zoom;
+    panY = h / 2 - centerY * zoom;
+    
+    drawLayout();
+}
+
+// ---- Natural Cubic Spline ----
+// Solves for second derivatives (moments) using Thomas algorithm.
+// Natural boundary: M[0] = M[n-1] = 0 (zero curvature at ends).
+// This minimizes total bending energy, matching real rail behaviour.
+function solveTridiagonalMoments(values) {
+    const n = values.length;
+    if (n < 3) return new Array(n).fill(0);
+    
+    // RHS: d[i] = 6 * (y[i+1] - 2*y[i] + y[i-1])
+    const d = new Array(n).fill(0);
+    for (let i = 1; i < n - 1; i++) {
+        d[i] = 6 * (values[i + 1] - 2 * values[i] + values[i - 1]);
+    }
+    
+    // Thomas algorithm for tridiagonal system:
+    // 1*M[i-1] + 4*M[i] + 1*M[i+1] = d[i], i = 1..n-2
+    const c = new Array(n).fill(0);
+    const dd = new Array(n).fill(0);
+    
+    c[1] = 1 / 4;
+    dd[1] = d[1] / 4;
+    
+    for (let i = 2; i < n - 1; i++) {
+        const w = 4 - c[i - 1];
+        c[i] = 1 / w;
+        dd[i] = (d[i] - dd[i - 1]) / w;
+    }
+    
+    const M = new Array(n).fill(0);
+    M[n - 2] = dd[n - 2];
+    for (let i = n - 3; i >= 1; i--) {
+        M[i] = dd[i] - c[i] * M[i + 1];
+    }
+    
+    return M;
+}
+
+// Draw a natural cubic spline path through points on a canvas context.
+// Samples each segment at multiple points for smooth rendering.
+function naturalCubicSplinePath(ctx, points) {
+    const n = points.length;
+    if (n < 2) return;
+    if (n === 2) {
+        ctx.moveTo(points[0].x, points[0].y);
+        ctx.lineTo(points[1].x, points[1].y);
+        return;
+    }
+    
+    const xv = points.map(p => p.x);
+    const yv = points.map(p => p.y);
+    const Mx = solveTridiagonalMoments(xv);
+    const My = solveTridiagonalMoments(yv);
+    
+    ctx.moveTo(points[0].x, points[0].y);
+    
+    const steps = 12; // sub-samples per segment
+    for (let i = 0; i < n - 1; i++) {
+        for (let s = 1; s <= steps; s++) {
+            const u = s / steps;
+            const u1 = 1 - u;
+            
+            // Natural cubic spline formula (uniform h = 1):
+            // S(u) = M[i]*(1-u)^3/6 + M[i+1]*u^3/6
+            //      + (y[i] - M[i]/6)*(1-u) + (y[i+1] - M[i+1]/6)*u
+            const sx = Mx[i] * u1*u1*u1 / 6 + Mx[i+1] * u*u*u / 6
+                     + (xv[i] - Mx[i] / 6) * u1 + (xv[i+1] - Mx[i+1] / 6) * u;
+            const sy = My[i] * u1*u1*u1 / 6 + My[i+1] * u*u*u / 6
+                     + (yv[i] - My[i] / 6) * u1 + (yv[i+1] - My[i+1] / 6) * u;
+            
+            ctx.lineTo(sx, sy);
+        }
+    }
+}
+
+function drawLayout() {
+    const canvas = document.getElementById('chart-layout');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (layoutData.existing.length === 0) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Enter data and optimize to view curve layout', canvas.width / 2, canvas.height / 2);
+        ctx.textAlign = 'start';
+        return;
+    }
+    
+    // Get scaled point arrays
+    const { exPts, prPts } = getScaledLayoutData();
+    
+    ctx.save();
+    ctx.translate(panX, panY);
+    ctx.scale(zoom, zoom);
+    
+    drawGrid(ctx, canvas);
+    
+    // 1. Draw Existing Track (solid blue, smooth spline)
+    ctx.beginPath();
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    naturalCubicSplinePath(ctx, exPts);
+    ctx.stroke();
+    
+    // 2. Draw Proposed Track (dashed green, smooth spline)
+    ctx.beginPath();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([8 / zoom, 5 / zoom]);
+    naturalCubicSplinePath(ctx, prPts);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // 3. Draw Station Markers
+    exPts.forEach((pt, idx) => {
+        // Existing point (blue dot)
+        ctx.beginPath();
+        ctx.fillStyle = '#60a5fa';
+        ctx.arc(pt.x, pt.y, 3.5 / zoom, 0, 2 * Math.PI);
+        ctx.fill();
+        
+        // Proposed point (green dot)
+        const pp = prPts[idx];
+        ctx.beginPath();
+        ctx.fillStyle = '#f87171';
+        ctx.arc(pp.x, pp.y, 2.5 / zoom, 0, 2 * Math.PI);
+        ctx.fill();
+        
+        // Station labels at sufficient zoom
+        if (zoom > 1.5) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = `${10 / zoom}px sans-serif`;
+            ctx.fillText(layoutData.existing[idx].stn, pt.x + 6 / zoom, pt.y - 6 / zoom);
+        }
+    });
+    
+    ctx.restore();
+    
+    // 4. Draw Legend (screen-space)
+    drawLayoutLegend(ctx, canvas);
+}
+
+function drawLayoutLegend(ctx, canvas) {
+    const lx = 12, ly = 12;
+    const lw = 240, lh = 80;
+    
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, lw, lh, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    
+    const tx = lx + 12;
+    let ty = ly + 20;
+    
+    // Existing line
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + 24, ty);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Existing Alignment', tx + 32, ty + 4);
+    
+    ty += 22;
+    
+    // Proposed line (dashed)
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + 24, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('Proposed Alignment', tx + 32, ty + 4);
+    
+    ty += 22;
+    
+    // X-Scale info
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px sans-serif';
+    const scaleLabel = xScale === 1 ? '1:1 (True Scale)' : `1:${Math.round(1/xScale)} (Curve length compressed)`;
+    ctx.fillText('X-Scale: ' + scaleLabel, tx, ty + 2);
+}
+
+function drawGrid(ctx, canvas) {
+    const w = canvas.width;
+    const h = canvas.height;
+    
+    const minX = -panX / zoom;
+    const maxX = (w - panX) / zoom;
+    const minY = -panY / zoom;
+    const maxY = (h - panY) / zoom;
+    
+    let gridSpacing = 50;
+    if (zoom > 10) gridSpacing = 5;
+    else if (zoom > 4) gridSpacing = 10;
+    else if (zoom > 1.5) gridSpacing = 25;
+    else if (zoom < 0.5) gridSpacing = 100;
+    else if (zoom < 0.1) gridSpacing = 500;
+    
+    const startGX = Math.floor(minX / gridSpacing) * gridSpacing;
+    const endGX = Math.ceil(maxX / gridSpacing) * gridSpacing;
+    const startGY = Math.floor(minY / gridSpacing) * gridSpacing;
+    const endGY = Math.ceil(maxY / gridSpacing) * gridSpacing;
+    
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1 / zoom;
+    
+    for (let gx = startGX; gx <= endGX; gx += gridSpacing) {
+        ctx.beginPath();
+        ctx.moveTo(gx, minY);
+        ctx.lineTo(gx, maxY);
+        ctx.stroke();
+    }
+    for (let gy = startGY; gy <= endGY; gy += gridSpacing) {
+        ctx.beginPath();
+        ctx.moveTo(minX, gy);
+        ctx.lineTo(maxX, gy);
+        ctx.stroke();
+    }
+}
+
+// ==========================================
+// Canvas Initialization and Event Setup
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+    const canvas = document.getElementById('chart-layout');
+    const tooltip = document.getElementById('layout-tooltip');
+    if (tooltip) document.body.appendChild(tooltip); // Move to body to fix 'position: fixed' containing block issue
+    if (!canvas) return;
+    
+    // X-Scale buttons
+    document.querySelectorAll('.xscale-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.xscale-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            xScale = parseFloat(btn.dataset.scale);
+            resetLayoutView();
+        });
+    });
+
+// Flip curve direction button
+const flipBtn = document.getElementById('flip-curve-btn');
+if (flipBtn) {
+    flipBtn.addEventListener('click', () => {
+        curveFlipped = !curveFlipped;
+        flipBtn.classList.toggle('active', curveFlipped);
+        resetLayoutView();
+    });
+}
+    
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const dataX = (cx - panX) / zoom;
+        const dataY = (cy - panY) / zoom;
+        
+        zoom *= 1.25;
+        panX = cx - dataX * zoom;
+        panY = cy - dataY * zoom;
+        drawLayout();
+    });
+    
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const dataX = (cx - panX) / zoom;
+        const dataY = (cy - panY) / zoom;
+        
+        zoom /= 1.25;
+        panX = cx - dataX * zoom;
+        panY = cy - dataY * zoom;
+        drawLayout();
+    });
+    
+    document.getElementById('btn-reset-zoom').addEventListener('click', () => {
+        resetLayoutView();
+    });
+    
+    canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 0) {
+            isPanning = true;
+            canvas.style.cursor = 'grabbing';
+            const rect = canvas.getBoundingClientRect();
+            startX = (e.clientX - rect.left) - panX;
+            startY = (e.clientY - rect.top) - panY;
+        }
+    });
+    
+    canvas.addEventListener('mousemove', (e) => {
+        if (isPanning) {
+            const rect = canvas.getBoundingClientRect();
+            panX = (e.clientX - rect.left) - startX;
+            panY = (e.clientY - rect.top) - startY;
+            drawLayout();
+            if (tooltip) { tooltip.style.display = 'none'; tooltip.classList.remove('visible'); }
+            return;
+        }
+        
+        if (!layoutData || !layoutData.existing || layoutData.existing.length === 0) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const cssX = e.clientX - rect.left;
+        const cssY = e.clientY - rect.top;
+        
+        // Convert mouse CSS position to data-space coordinates
+        // The canvas transform is: ctx.translate(panX, panY) then ctx.scale(zoom, zoom)
+        // So screen = data * zoom + pan  =>  data = (screen - pan) / zoom
+        // But panX/panY are set from clientX, so screen coords are also CSS-relative
+        const dataX = (cssX - panX) / zoom;
+        const dataY = (cssY - panY) / zoom;
+        
+        // Hit-test in data space against scaled points
+        const { exPts } = getScaledLayoutData();
+        let closest = null;
+        let minDist = 20 / zoom;  // 20 CSS pixels converted to data-space distance
+        
+        exPts.forEach((pt, idx) => {
+            const dist = Math.hypot(pt.x - dataX, pt.y - dataY);
+            if (dist < minDist) {
+                minDist = dist;
+                closest = { pt: layoutData.existing[idx], idx };
+            }
+        });
+        
+        if (closest && tooltip) {
+            const pt = closest.pt;
+            const slewDir = getSlewDirection(pt.slew, pt.exg);
+            const slewText = formatVal(pt.slew) + ' mm' + (slewDir ? ` (${slewDir})` : '');
+            
+            tooltip.style.display = 'block';
+            tooltip.classList.add('visible');
+            tooltip.style.left = (e.clientX + 15) + 'px';
+            tooltip.style.top = (e.clientY - 10) + 'px';
+            
+            tooltip.innerHTML = '<div style="font-weight:700;color:#60a5fa;margin-bottom:6px;font-size:0.9rem;">Station ' + pt.stn + '</div>'
+                + '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:3px;"><span style="color:#94a3b8;">Existing Versine:</span> <strong>' + formatVal(pt.exg) + ' mm</strong></div>'
+                + '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:3px;"><span style="color:#94a3b8;">Proposed Versine:</span> <strong>' + formatVal(pt.pro) + ' mm</strong></div>'
+                + '<div style="display:flex;justify-content:space-between;gap:20px;border-top:1px solid rgba(255,255,255,0.15);padding-top:5px;margin-top:5px;"><span style="color:#94a3b8;">Corrected Slew:</span> <strong style="color:' + (Math.abs(pt.slew) < 0.05 ? '#94a3b8' : (pt.slew < 0 ? '#f87171' : '#60a5fa')) + '">' + slewText + '</strong></div>';
+        } else if (tooltip) {
+            tooltip.style.display = 'none';
+        }
+    });
+    
+    canvas.addEventListener('mouseup', () => {
+        isPanning = false;
+        canvas.style.cursor = 'grab';
+    });
+    
+    canvas.addEventListener('mouseleave', () => {
+        isPanning = false;
+        canvas.style.cursor = 'grab';
+        if (tooltip) { tooltip.style.display = 'none'; tooltip.classList.remove('visible'); }
+    });
+    
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        
+        const dataX = (mouseX - panX) / zoom;
+        const dataY = (mouseY - panY) / zoom;
+        
+        const factor = e.deltaY < 0 ? 1.15 : 0.85;
+        zoom *= factor;
+        
+        if (zoom < 0.01) zoom = 0.01;
+        if (zoom > 1000) zoom = 1000;
+        
+        panX = mouseX - dataX * zoom;
+        panY = mouseY - dataY * zoom;
+        
+        drawLayout();
+    });
+    
+    window.addEventListener('resize', () => {
+        const contentLayout = document.getElementById('content-layout');
+const contentTamping = document.getElementById('content-tamping');
+        if (contentLayout && contentLayout.classList.contains('active')) {
+            resetLayoutView();
+        }
+    });
+});
+
+// ==========================================
+// Tamping Machine Data Interpolation
+// ==========================================
+
+function getLinearInterpolation(x, y) {
+    return function(xi) {
+        if (x.length === 0) return 0;
+        if (x.length === 1) return y[0];
+        if (xi <= x[0]) return y[0];
+        if (xi >= x[x.length - 1]) return y[y.length - 1];
+        
+        let i = 0;
+        while (i < x.length - 2 && xi > x[i+1]) i++;
+        const dx = xi - x[i];
+        const h = x[i+1] - x[i];
+        if (h === 0) return y[i];
+        return y[i] + (y[i+1] - y[i]) * (dx / h);
+    };
+}
+
+function getCubicSplineInterpolation(x, y) {
+    const n = x.length;
+    if (n === 0) return () => 0;
+    if (n === 1) return () => y[0];
+    if (n === 2) return getLinearInterpolation(x, y);
+    
+    // 1. Calculate secant slopes
+    const deltas = new Array(n - 1);
+    for (let i = 0; i < n - 1; i++) {
+        const dx = x[i+1] - x[i];
+        deltas[i] = dx === 0 ? 0 : (y[i+1] - y[i]) / dx;
+    }
+    
+    // 2. Calculate slopes at control points
+    const d = new Array(n).fill(0);
+    
+    // Internal points
+    for (let i = 1; i < n - 1; i++) {
+        const d0 = deltas[i-1];
+        const d1 = deltas[i];
+        if (d0 * d1 <= 0) {
+            d[i] = 0;
+        } else {
+            // Harmonic mean (since spacing is equal, h[i-1] = h[i] = 1)
+            d[i] = (2 * d0 * d1) / (d0 + d1);
+        }
+    }
+    
+    // Endpoint boundary conditions (Fritsch-Carlson)
+    d[0] = deltas[0];
+    if (d[0] * deltas[1] <= 0) {
+        d[0] = 0;
+    }
+    
+    d[n-1] = deltas[n-2];
+    if (d[n-1] * deltas[n-3] <= 0) {
+        d[n-1] = 0;
+    }
+    
+    // 3. Interpolation function
+    return function(xi) {
+        if (xi <= x[0]) return y[0];
+        if (xi >= x[n - 1]) return y[n - 1];
+        
+        let i = 0;
+        while (i < n - 2 && xi > x[i+1]) i++;
+        
+        const h = x[i+1] - x[i];
+        if (h === 0) return y[i];
+        
+        const t = (xi - x[i]) / h;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        
+        // Hermite basis functions
+        const h00 = 2 * t3 - 3 * t2 + 1;
+        const h10 = t3 - 2 * t2 + t;
+        const h01 = -2 * t3 + 3 * t2;
+        const h11 = t3 - t2;
+        
+        return y[i] * h00 + h * d[i] * h10 + y[i+1] * h01 + h * d[i+1] * h11;
+    };
+}
+
+
+function generateTampingData() {
+    if (curveData.length < 2) return;
+    
+    const constantInput = document.getElementById('tamping-constant');
+    const versineConstant = constantInput ? parseFloat(constantInput.value) || 0.5 : 0.5;
+    
+    // Use simple sequential indices as X-axis for interpolation
+    const n = curveData.length;
+    const xAxis = [];
+    for (let i = 0; i < n; i++) xAxis.push(i);
+    
+    const exgV = curveData.map(row => {
+        const v = parseFloat(row.exg);
+        return isNaN(v) ? 0 : v;
+    });
+    const proV = curveData.map(row => {
+        const v = parseFloat(row.pro);
+        return isNaN(v) ? 0 : v;
+    });
+    // We interpolate physical shift (Right=positive, Left=negative) instead of raw mathematical slew
+    // to avoid artificial kinks (direction flips) when an S-curve changes hand.
+    const slews_physical = curveData.map(row => {
+        const v = parseFloat(row.corrSlew);
+        if (isNaN(v)) return 0;
+        const exgVal = parseFloat(row.exg) || 0;
+        return (exgVal >= 0) ? -v : v;
+    });
+    
+    // Create interpolators using index-based X-axis
+    const interpExgV = getLinearInterpolation(xAxis, exgV);
+    const interpProV = getLinearInterpolation(xAxis, proV);
+    const interpSlewPhysical = getCubicSplineInterpolation(xAxis, slews_physical);
+    
+    tampingData = [];
+    
+    for (let i = 0; i < n - 1; i++) {
+        // Add standard station
+        const stn_exg = exgV[i];
+        const stn_phys_slew = slews_physical[i];
+        const stn_math_slew = (stn_exg >= 0) ? -stn_phys_slew : stn_phys_slew;
+        
+        tampingData.push({
+            stn: curveData[i].stn,
+            exg: formatVal(stn_exg),
+            pro: formatVal(proV[i]),
+            tamping: formatVal(proV[i] * versineConstant),
+            slewNum: stn_math_slew,
+            isStandard: true
+        });
+        
+        // Add 2 intermediate stations (at 1/3 and 2/3 between indices i and i+1)
+        for (let j = 1; j <= 2; j++) {
+            const xi = i + j / 3.0;
+            const iexg = interpExgV(xi);
+            const ipro = interpProV(xi);
+            const iphys_slew = interpSlewPhysical(xi);
+            const imath_slew = (iexg >= 0) ? -iphys_slew : iphys_slew;
+            
+            tampingData.push({
+                stn: "",
+                exg: formatVal(iexg),
+                pro: formatVal(ipro),
+                tamping: formatVal(ipro * versineConstant),
+                slewNum: imath_slew,
+                isStandard: false
+            });
+        }
+    }
+    
+    // Add the very last standard station
+    const lastIdx = n - 1;
+    const last_exg = exgV[lastIdx];
+    const last_phys_slew = slews_physical[lastIdx];
+    const last_math_slew = (last_exg >= 0) ? -last_phys_slew : last_phys_slew;
+    tampingData.push({
+        stn: curveData[lastIdx].stn,
+        exg: formatVal(last_exg),
+        pro: formatVal(proV[lastIdx]),
+        tamping: formatVal(proV[lastIdx] * versineConstant),
+        slewNum: last_math_slew,
+        isStandard: true
+    });
+    
+    renderTampingTable();
+}
+
+function renderTampingTable() {
+    const tbody = document.querySelector('#tamping-table tbody');
+    if (!tbody) return;
+    
+    tbody.innerHTML = '';
+    tampingData.forEach(row => {
+        const tr = document.createElement('tr');
+        
+        if (row.isStandard) {
+            tr.style.fontWeight = 'bold';
+            tr.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        } else {
+            tr.style.color = '#94a3b8';
+        }
+        
+        // Round slew to 1mm
+        const slewRounded = Math.round(row.slewNum);
+        const absSlewRounded = Math.abs(slewRounded);
+        
+        // Direction arrows based on physical direction: ◄ = Left, ► = Right
+        let slewDisplay = '';
+        let slewColor = '#94a3b8';
+        if (absSlewRounded === 0) {
+            slewDisplay = '0';
+            slewColor = '#94a3b8';
+        } else {
+            const exgVal = row.exg === '' ? 0 : parseFloat(row.exg);
+            const isRH = (exgVal >= 0);
+            const dir = slewRounded < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+            if (dir === 'L') {
+                slewDisplay = '\u25C4 ' + absSlewRounded;
+                slewColor = '#f87171';
+            } else {
+                slewDisplay = absSlewRounded + ' \u25BA';
+                slewColor = '#60a5fa';
+            }
+        }
+        
+        tr.innerHTML = `
+            <td style="text-align: center;">${row.stn}</td>
+            <td style="text-align: center;">${row.exg}</td>
+            <td style="text-align: center;">${row.pro}</td>
+            <td style="text-align: center; color: #c084fc;">${row.tamping}</td>
+            <td style="text-align: center; color: ${slewColor}; white-space: nowrap;">${slewDisplay}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
