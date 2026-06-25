@@ -39,7 +39,8 @@
       {
         "provider": "github",
         "owner": "shanilgd",
-        "repo": "Curve-realignment-and-optimizer-Hallade-method"
+        "repo": "Curve-realignment-and-optimizer-Hallade-method",
+        "releaseType": "release"
       }
     ],
     "extraResources": [
