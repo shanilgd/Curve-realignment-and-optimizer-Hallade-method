@@ -1,12 +1,13 @@
 {
   "name": "curve-realignment-calculator",
   "productName": "Railway Curve Realignment Tool",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "description": "Railway Curve Realignment using the Hallade Method and SciPy Optimization",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "npm run build-python && electron-builder",
+    "build-python": "python -m PyInstaller --onefile --distpath dist_py python_optimizer.py"
   },
   "dependencies": {
     "electron-updater": "^6.8.3",
@@ -44,7 +45,10 @@
       }
     ],
     "extraResources": [
-      "python_optimizer.py"
+      {
+        "from": "dist_py/python_optimizer.exe",
+        "to": "python_optimizer.exe"
+      }
     ]
   }
 }

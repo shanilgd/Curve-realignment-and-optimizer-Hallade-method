@@ -15,8 +15,15 @@ let currentOptimizationResolve = null;
 function startPythonDaemon() {
     if (pythonDaemon) return;
     
-    const scriptPath = app.isPackaged ? path.join(process.resourcesPath, 'python_optimizer.py') : path.join(__dirname, 'python_optimizer.py');
-    pythonDaemon = spawn('python', ['-u', scriptPath]);
+    if (app.isPackaged) {
+        // Run the standalone bundled Python executable
+        const exePath = path.join(process.resourcesPath, 'python_optimizer.exe');
+        pythonDaemon = spawn(exePath, []);
+    } else {
+        // Run using standard python installation in dev mode
+        const scriptPath = path.join(__dirname, 'python_optimizer.py');
+        pythonDaemon = spawn('python', ['-u', scriptPath]);
+    }
     
     const rl = readline.createInterface({
         input: pythonDaemon.stdout,

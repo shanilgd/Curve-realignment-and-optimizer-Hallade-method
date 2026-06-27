@@ -3,3 +3,7 @@ dist/
 .env
 payload.json
 temp_*.py
+
+dist_py/
+build/
+*.spec
