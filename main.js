@@ -247,7 +247,7 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
             });
             
             // Center align all cells
-            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+            excelRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 cell.border = {
                     top: { style: 'thin', color: { argb: 'FFD0D0D0' } },
@@ -255,6 +255,9 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
                     left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                     right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
                 };
+                if ([2, 3, 4].includes(colNumber)) {
+                    cell.numFmt = '0.0';
+                }
             });
             
             // Standard station rows: bold + light blue background
@@ -465,14 +468,14 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
             const corrSlewText = formatSlewWithArrow(row.corrSlew, row.exg);
             
             const stnVal = isNaN(Number(row.stn)) ? row.stn : Number(row.stn);
-            const exgVal = row.exg === '' || row.exg === undefined ? '' : Number(row.exg);
-            const proVal = row.pro === '' || row.pro === undefined ? '' : Number(row.pro);
+            const exgVal = row.exg === '' || row.exg === undefined ? '' : Number(Number(row.exg).toFixed(1));
+            const proVal = row.pro === '' || row.pro === undefined ? '' : Number(Number(row.pro).toFixed(1));
             const maxInVal = row.maxIn === '' || row.maxIn === undefined ? '' : Number(row.maxIn);
             const maxOutVal = row.maxOut === '' || row.maxOut === undefined ? '' : Number(row.maxOut);
-            const diffVal = row.diff === '' || row.diff === undefined ? '' : Number(row.diff);
-            const firstSumVal = row.firstSum === '' || row.firstSum === undefined ? '' : Number(row.firstSum);
-            const secondSumVal = row.secondSum === '' || row.secondSum === undefined ? '' : Number(row.secondSum);
-            const linCorrVal = row.linCorr === '' || row.linCorr === undefined ? '' : Number(row.linCorr);
+            const diffVal = row.diff === '' || row.diff === undefined ? '' : Number(Number(row.diff).toFixed(1));
+            const firstSumVal = row.firstSum === '' || row.firstSum === undefined ? '' : Number(Number(row.firstSum).toFixed(1));
+            const secondSumVal = row.secondSum === '' || row.secondSum === undefined ? '' : Number(Number(row.secondSum).toFixed(1));
+            const linCorrVal = row.linCorr === '' || row.linCorr === undefined ? '' : Math.round(Number(row.linCorr));
 
             excelRow.values = [
                 stnVal,
@@ -489,7 +492,7 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
             ];
             excelRow.height = 20;
             
-            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+            excelRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
                 cell.font = { name: 'Segoe UI', size: 10 };
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 cell.border = {
@@ -498,6 +501,9 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
                     left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                     right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
                 };
+                if ([2, 3, 6, 7, 8].includes(colNumber)) {
+                    cell.numFmt = '0.0';
+                }
             });
         });
         
@@ -607,7 +613,7 @@ ipcMain.handle('download-template', async (event) => {
             excelRow.values = row;
             excelRow.height = 20;
             
-            excelRow.eachCell({ includeEmpty: true }, (cell) => {
+            excelRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
                 cell.font = { name: 'Segoe UI', size: 10 };
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 cell.border = {
@@ -616,6 +622,9 @@ ipcMain.handle('download-template', async (event) => {
                     left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                     right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
                 };
+                if ([2, 3, 6, 7, 8].includes(colNumber)) {
+                    cell.numFmt = '0.0';
+                }
             });
         });
         

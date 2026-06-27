@@ -355,6 +355,22 @@ btnOptimize.addEventListener('click', async () => {
     const max_slew_in = curveData.map(r => (r.maxIn === '' || r.maxIn === undefined || r.maxIn === null) ? null : parseFloat(r.maxIn));
     const max_slew_out = curveData.map(r => (r.maxOut === '' || r.maxOut === undefined || r.maxOut === null) ? null : parseFloat(r.maxOut));
     const locked_versines = curveData.map(r => r.locked ? r.pro : null);
+    
+    // Auto-lock boundary zero stations to 0 to ensure perfect merging to straight track
+    for (let i = 0; i < curveData.length; i++) {
+        if (Math.abs(curveData[i].exg) <= 3.0) {
+            if (locked_versines[i] === null) locked_versines[i] = 0;
+        } else {
+            break;
+        }
+    }
+    for (let i = curveData.length - 1; i >= 0; i--) {
+        if (Math.abs(curveData[i].exg) <= 3.0) {
+            if (locked_versines[i] === null) locked_versines[i] = 0;
+        } else {
+            break;
+        }
+    }
     const optModeEl = document.getElementById('opt-mode');
     const optMode = optModeEl ? optModeEl.value : 'l2';
     const maxGradInput = document.getElementById("max-gradient-input");
@@ -407,7 +423,16 @@ btnOptimize.addEventListener('click', async () => {
             maxSlewEl.textContent = maxSlewStr + " mm";
         }
         document.getElementById('stat-total-versine').textContent = curveData.reduce((s, r) => s + r.exg, 0) + " mm";
-        document.getElementById('stat-smoothness').textContent = response.smoothness !== undefined ? response.smoothness.toFixed(2) : "N/A";
+        
+          const smoothEl = document.getElementById('stat-smoothness');
+          if (response.smoothness !== undefined) {
+              smoothEl.innerHTML = `&Sigma; |V<sub>n+1</sub> - V<sub>n</sub>| = ${response.smoothness.toFixed(2)}`;
+          } else {
+              smoothEl.textContent = "N/A";
+          }
+          smoothEl.title = "";
+          smoothEl.style.cursor = "default";
+
         document.getElementById('stat-total-stns').textContent = curveData.length;
 
         let msg = `Optimization successful! Max Slew: ${maxSlewStr} mm.`;
@@ -461,19 +486,14 @@ btnClear.addEventListener('click', () => {
 // Slew Math Recalculation (Exactly matches Excel)
 function getSlewDirection(slew, exg) {
     if (Math.abs(slew) < 0.05) return "";
-    // Because diff = exg - pro, a negative slew ALWAYS means moving towards positive values (Right).
-    // A positive slew ALWAYS means moving towards negative values (Left).
-    // This is mathematically absolute and independent of whether the curve is RH or LH!
-    if (slew < 0) {
-        return "R";
-    } else {
-        return "L";
-    }
+    const isRH = (parseFloat(exg) >= 0);
+    const dir = slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+    return dir;
 }
 
 function formatVal(val) {
     if (val === undefined || val === null || isNaN(val)) return "";
-    return Math.round(val).toString();
+    return Number(val).toFixed(1);
 }
 
 function recalculate() {
@@ -550,7 +570,10 @@ const contentTamping = document.getElementById('content-tamping');
     }
     const avgSmoothness = count > 0 ? (smoothVal / count) : 0;
     const smoothnessEl = document.getElementById('stat-smoothness');
-    if (smoothnessEl) smoothnessEl.textContent = avgSmoothness.toFixed(2);
+    if (smoothnessEl) {
+        smoothnessEl.innerHTML = `&Sigma; |V<sub>n+1</sub> - V<sub>n</sub>| = ${avgSmoothness.toFixed(2)}`;
+        smoothnessEl.title = "";
+    }
 }
 
 // Render Table rows
@@ -564,14 +587,15 @@ function renderTable() {
         const tr = document.createElement('tr');
         
         // Color class for corrected slew
-        let slewClass = 'slew-zero';
-        if (row.corrSlew > 0.05) slewClass = 'slew-positive';
-        else if (row.corrSlew < -0.05) slewClass = 'slew-negative';
+        
         
         const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-        const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        const rawSlewText = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
         const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
-        const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+        const corrSlewText = Math.abs(row.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+          let slewClass = 'slew-zero';
+          if (corrSlewDir === 'R') slewClass = 'slew-positive';
+          else if (corrSlewDir === 'L') slewClass = 'slew-negative';
         
         tr.innerHTML = `
             <td>${row.stn}</td>
@@ -651,14 +675,15 @@ function updateRowValues(idx) {
         const tr = rows[i];
         if (!tr) return;
         
-        let slewClass = 'slew-zero';
-        if (row.corrSlew > 0.05) slewClass = 'slew-positive';
-        else if (row.corrSlew < -0.05) slewClass = 'slew-negative';
+        
         
         const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-        const rawSlewText = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        const rawSlewText = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
         const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
-        const corrSlewText = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+        const corrSlewText = Math.abs(row.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+          let slewClass = 'slew-zero';
+          if (corrSlewDir === 'R') slewClass = 'slew-positive';
+          else if (corrSlewDir === 'L') slewClass = 'slew-negative';
         
         tr.children[5].textContent = formatVal(row.diff);
         tr.children[6].textContent = formatVal(row.firstSum);
@@ -751,9 +776,10 @@ tableBody.addEventListener('mouseover', (e) => {
             result = row.firstSum.toFixed(2);
         } else if (col === 'F') {
             title = 'Second Sum (F)';
-            formula = 'F = Prev Second Sum + First Sum (E)';
+            formula = 'F = Prev Second Sum + Prev First Sum (E)';
             const prevF = idx === 0 ? 0 : curveData[idx-1].secondSum;
-            calc = `F = ${prevF.toFixed(2)} + ${row.firstSum.toFixed(2)}`;
+            const prevE = idx === 0 ? 0 : curveData[idx-1].firstSum;
+            calc = `F = ${prevF.toFixed(2)} + ${prevE.toFixed(2)}`;
             result = row.secondSum.toFixed(2);
         } else if (col === 'G') {
             title = 'Raw Slew (G)';
@@ -761,7 +787,7 @@ tableBody.addEventListener('mouseover', (e) => {
             formula = isLH ? 'G = 2 &times; Second Sum (F) (LH Curve - Sign Flipped)' : 'G = -2 &times; Second Sum (F) (RH Curve)';
             calc = isLH ? `G = 2 &times; ${row.secondSum.toFixed(2)}` : `G = -2 &times; ${row.secondSum.toFixed(2)}`;
             const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-            result = row.rawSlew.toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+            result = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
         } else if (col === 'H') {
             title = 'Linear Correction (H)';
             const isLH = (row.exg < 0);
@@ -776,7 +802,7 @@ tableBody.addEventListener('mouseover', (e) => {
             formula = 'I = Raw Slew (G) - Linear Correction (H)';
             calc = `I = ${row.rawSlew.toFixed(0)} - ${row.linCorr.toFixed(0)}`;
             const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
-            result = row.corrSlew.toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "") + ' mm';
+            result = Math.abs(row.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "") + ' mm';
         }
         
         tooltip.innerHTML = `
@@ -1627,7 +1653,7 @@ if (flipBtn) {
         if (closest && tooltip) {
             const pt = closest.pt;
             const slewDir = getSlewDirection(pt.slew, pt.exg);
-            const slewText = formatVal(pt.slew) + ' mm' + (slewDir ? ` (${slewDir})` : '');
+            const slewText = Math.abs(pt.slew).toFixed(0) + ' mm' + (slewDir ? ` (${slewDir})` : '');
             
             tooltip.style.display = 'block';
             tooltip.classList.add('visible');

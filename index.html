@@ -166,7 +166,7 @@
                             <div class="stat-value" id="stat-total-stns">0</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-label">Smoothness</div>
+                            <div class="stat-label" title="Sum of Absolute Versine Differences (First Difference)">Total Variation</div>
                             <div class="stat-value" id="stat-smoothness">0</div>
                         </div>
                     </div>
@@ -364,7 +364,7 @@
                 <p><strong>L1 Norm (Perfect Trapezoid):</strong> Minimizes absolute slews to force mathematically flat circular sections and linear transitions. Best used when strict geometry is more important than track preservation.</p>
 
                 <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">3. Fine-Tuning Constraints</h3>
-                <p><strong>Smoothness (0.1 - 10):</strong> Determines how aggressively the algorithm smooths the curve. Higher values = smoother transitions, but potentially larger slews.</p>
+                <p><strong>Total Variation (Smoothness Score):</strong> Determines how aggressively the algorithm smooths the curve. Higher values = smoother transitions, but potentially larger slews.</p>
                 <p><strong>Max Slew Limit:</strong> Sets a hard global constraint (in mm) on how far the track can be shifted inwards or outwards.</p>
                 <p><strong>Max Gradient:</strong> Limits the maximum change in versine between adjacent stations, effectively capping the rate of change of curvature.</p>
 

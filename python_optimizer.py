@@ -29,26 +29,42 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     # [n_active + N ... n_active + 2N - 1] : S (second sum)
     # [n_active + 2N ... n_active + 3N - 2] : U1 (1st derivative)
     # [n_active + 3N - 1 ... n_active + 4N - 4] : U2 (2nd derivative)
+    # [n_active + 4N - 3 ... n_active + 5N - 4] : abs_S (Tracking Mode absolute slew)
     
-    n_vars = n_active + 4 * N - 3
+    n_vars = n_active + 5 * N - 3
     
     idx_x = 0
     idx_V = n_active
     idx_S = n_active + N
     idx_U1 = n_active + 2 * N
     idx_U2 = n_active + 3 * N - 1
+    idx_abs_S = n_active + 4 * N - 3
     
-    c = np.zeros(n_vars)
-    c[idx_U1 : idx_U2] = 1.0        # Maximize flat tops
-    c[idx_U2 : n_vars] = 0.05       # Straighten slopes
+    # Setup base weights based on mode
+    c_obj = np.zeros(n_vars)
+    mode = data.get('mode', 'l1')
+    
+    if mode == 'l2':
+        # Gentle Tracking Mode (L2-like): 
+        # Focus on second difference (U2) to create rounded, smooth, parabola-like curves.
+        # Stronger pull on Slew to keep it tracking the original curve shape.
+        c_obj[idx_U1 : idx_U2] = 0.1
+        c_obj[idx_U2 : idx_abs_S] = 1.0
+        c_obj[idx_abs_S : n_vars] = 0.1
+    else:
+        # Perfect Trapezoid Mode (L1):
+        # Focus purely on first difference (U1) to create sharp blocky trapezoids.
+        # Tiny pull on slew just to anchor the curve.
+        c_obj[idx_U1 : idx_U2] = 1.0
+        c_obj[idx_U2 : idx_abs_S] = 0.01
+        c_obj[idx_abs_S : n_vars] = 0.001
     
     bounds = []
     is_positive_curve = (sum_ex >= 0)
     
     # Bounds for x_active
     for i in range(n_active):
-        if is_positive_curve: bounds.append((0, 300))
-        else: bounds.append((-300, 0))
+        bounds.append((-300, 300))
         
     # Bounds for V
     for i in range(N):
@@ -66,6 +82,10 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     for i in range(N - 2):
         bounds.append((0, None))
         
+    # Bounds for abs_S
+    for i in range(N):
+        bounds.append((0, None))
+        
     # Apply explicit locks to bounds
     for i in range(N):
         if i < len(locked) and locked[i] is not None:
@@ -74,10 +94,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
                 val = float(locked[i])
                 bounds[act_idx] = (val, val)
                 
-    if active_indices[0] == 0:
-        bounds[0] = (0, 0)
-    if active_indices[-1] == N - 1:
-        bounds[n_active - 1] = (0, 0)
+    # removed forced zero endpoints
         
     # Global closures perfectly translate to V_end = 0 and S_end = 0
     bounds[idx_V + N - 1] = (0, 0)
@@ -134,7 +151,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
         
     # A_ub builder
     max_grad = data.get("max_gradient")
-    num_ub = 2 * (N - 1) + 2 * (N - 2)
+    num_ub = 2 * (N - 1) + 2 * (N - 2) + 2 * N
     if max_grad is not None:
         num_ub += 2 * (N - 1)
         
@@ -175,6 +192,18 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
         b_ub[row] = 0.0
         row += 1
         
+    # abs_S >= S (Tracking Mode)
+    for i in range(N):
+        A_ub[row, idx_abs_S + i] = -1.0
+        A_ub[row, idx_S + i] = 1.0
+        b_ub[row] = 0.0
+        row += 1
+        
+        A_ub[row, idx_abs_S + i] = -1.0
+        A_ub[row, idx_S + i] = -1.0
+        b_ub[row] = 0.0
+        row += 1
+        
     # Max Gradient
     if max_grad is not None:
         for i in range(N - 1):
@@ -194,7 +223,16 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     limit = data.get("slew_limit")
     max_slew_in = data.get("max_slew_in", [])
     max_slew_out = data.get("max_slew_out", [])
-    limits_to_try = [limit] if limit is not None else [10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 200.0, 500.0, None]
+    
+    mode = data.get("mode", "l1")
+    if limit is not None:
+        limits_to_try = [limit]
+    elif mode == 'l2':
+        # Auto-detect tightest possible slew for L2 Tracking
+        limits_to_try = [10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 200.0, 500.0, None]
+    else:
+        # L1 Perfect Trapezoid needs room to form its shape. Don't auto-cage it to 10mm.
+        limits_to_try = [None]
     
     low = 0
     high = len(limits_to_try) - 1
@@ -223,7 +261,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
         test_bounds[idx_S + N - 1] = (0, 0)
         
         from scipy.optimize import linprog
-        res_test = linprog(c, A_ub=A_ub_sparse, b_ub=b_ub, A_eq=A_eq_sparse, b_eq=b_eq, bounds=test_bounds, method='highs')
+        res_test = linprog(c_obj, A_ub=A_ub_sparse, b_ub=b_ub, A_eq=A_eq_sparse, b_eq=b_eq, bounds=test_bounds, method='highs')
         if res_test.success:
             best_res = res_test
             limit_used = test_limit
@@ -422,171 +460,7 @@ def refine_integer_solution(x_int, v_ex, active_indices, M_slew, max_iterations=
                 
     return current_x
 
-def solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z):
-    M_slew = calc_slew_matrix(N)
-    
-    # We only care about slew constraints if limit is provided.
-    target_limit = data.get('slew_limit')
-    limit_in = data.get('max_slew_in', [])
-    limit_out = data.get('max_slew_out', [])
-    max_gradient = data.get('max_gradient')
-    
-    # Constraints
-    def constraint_sum(x_active): return np.sum(x_active) - sum_ex
-    def constraint_wsum(x_active): return np.sum(w_active * x_active) - w_sum_ex
-    
-    constraints = [
-        {'type': 'eq', 'fun': constraint_sum},
-        {'type': 'eq', 'fun': constraint_wsum}
-    ]
-    
-    if active_indices[0] == 0:
-        constraints.append({'type': 'eq', 'fun': lambda x: x[0]})
-    if active_indices[-1] == N - 1:
-        constraints.append({'type': 'eq', 'fun': lambda x: x[-1]})
-        
-    for i in range(N):
-        if i < len(locked) and locked[i] is not None:
-            if i in active_indices:
-                idx = np.where(active_indices == i)[0][0]
-                val = float(locked[i])
-                constraints.append({'type': 'eq', 'fun': lambda x, idx=idx, val=val: x[idx] - val})
 
-    D2 = np.zeros((N-2, N))
-    for i in range(N-2):
-        D2[i, i] = 1.0; D2[i, i+1] = -2.0; D2[i, i+2] = 1.0
-    D2_active = D2 @ Z
-
-    def objective(x_active):
-        d = D2_active @ x_active
-        return np.sum(d**2)
-
-    def obj_jac(x_active):
-        return 2 * (D2_active.T @ (D2_active @ x_active))
-        
-    # Bounds
-    is_positive_curve = (sum_ex >= 0)
-    bounds = []
-    for _ in active_indices:
-        if is_positive_curve: bounds.append((0, 300))
-        else: bounds.append((-300, 0))
-
-    # Initial guess
-    x0_active = np.zeros(n_active)
-    if is_positive_curve:
-        avg = sum_ex / n_active
-        x0_active[:] = avg
-    else:
-        avg = sum_ex / n_active
-        x0_active[:] = avg
-        
-    def solve_for_limit(limit):
-        cons = list(constraints)
-        
-        # Exact limits (no safety margins)
-        eff_limit = limit if limit is not None else None
-        fback = eff_limit if eff_limit is not None else 9999.0
-        
-        slew_lower_arr = np.zeros(N)
-        slew_upper_arr = np.zeros(N)
-        for i in range(N):
-            l_in = abs(float(limit_in[i])) if (i < len(limit_in) and limit_in[i] is not None) else fback
-            l_out = abs(float(limit_out[i])) if (i < len(limit_out) and limit_out[i] is not None) else fback
-            is_rh = (v_ex[i] >= 0)
-            slew_lower_arr[i] = -l_in if is_rh else -l_out
-            slew_upper_arr[i] = l_out if is_rh else l_in
-            
-        M_slew_active = M_slew @ Z
-        base_slew = - (M_slew @ v_ex)
-        
-        def slew_constraint_upper(x_active): return slew_upper_arr - (M_slew_active @ x_active + base_slew)
-        def slew_constraint_lower(x_active): return (M_slew_active @ x_active + base_slew) - slew_lower_arr
-        
-        if limit is not None or any(x is not None for x in limit_in) or any(x is not None for x in limit_out):
-            cons.append({'type': 'ineq', 'fun': slew_constraint_upper})
-            cons.append({'type': 'ineq', 'fun': slew_constraint_lower})
-            
-        if max_gradient is not None:
-            D1 = np.zeros((N-1, N))
-            for i in range(N-1): D1[i, i] = -1.0; D1[i, i+1] = 1.0
-            D1_active = D1 @ Z
-            
-            def grad_upper(x_active): return max_gradient - (D1_active @ x_active)
-            def grad_lower(x_active): return (D1_active @ x_active) + max_gradient
-            
-            cons.append({'type': 'ineq', 'fun': grad_upper})
-            cons.append({'type': 'ineq', 'fun': grad_lower})
-
-        opts = {'maxiter': 300, 'ftol': 1e-4}
-        return minimize(objective, x0_active, method='SLSQP', bounds=bounds, constraints=cons, jac=obj_jac, options=opts)
-        
-    def evaluate_result(res_obj):
-        """Compute slew profile and max slew directly from continuous float result (no integer rounding)."""
-        test_x = np.zeros(N)
-        test_x[active_indices] = res_obj.x
-        test_slew = M_slew @ (test_x - v_ex)
-        test_max_slew = np.max(np.abs(test_slew))
-        test_smooth = np.sum(np.abs(np.diff(test_x)))
-        return test_x, test_slew, test_max_slew, test_smooth
-    
-    if target_limit is not None:
-        # User specified a limit — use it directly
-        res = solve_for_limit(target_limit)
-        if res is None or not res.success:
-            return {"success": False, "error": "SLSQP failed with the specified slew limit. Try a higher value."}
-        
-        current_x, final_slew, final_max_slew, smoothness_val = evaluate_result(res)
-        limit_used = target_limit
-    else:
-        # Single-pass search: iterate from tightest to widest.
-        # Once we find the first feasible limit, evaluate it AND the next 2 wider limits,
-        # then pick whichever gives the lowest actual post-rounding slew.
-        # This fixes a real issue where tight constraints produce worse results after integer rounding.
-        candidates = [10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 150.0, 200.0, 300.0, None]
-        
-        best_actual_slew = float('inf')
-        best_x = None
-        best_slew_profile = None
-        best_smoothness = None
-        limit_used = None
-        successes_after_first = 0
-        
-        for limit in candidates:
-            res_test = solve_for_limit(limit)
-            if not res_test.success:
-                continue
-            
-            # Evaluate actual post-rounding quality
-            test_x, test_slew, test_max_slew, test_smooth = evaluate_result(res_test)
-            
-            if test_max_slew < best_actual_slew:
-                best_actual_slew = test_max_slew
-                best_x = test_x
-                best_slew_profile = test_slew
-                best_smoothness = test_smooth
-                limit_used = limit
-            
-            successes_after_first += 1
-            # After evaluating 3 successful limits, stop — wider limits won't improve
-            if successes_after_first >= 3:
-                break
-        
-        if best_x is None:
-            return {"success": False, "error": "SLSQP failed to find a feasible solution for any slew limit."}
-        
-        current_x = best_x
-        final_slew = best_slew_profile
-        final_max_slew = best_actual_slew
-        smoothness_val = best_smoothness
-
-    return {
-        "success": True,
-        "v_pro": [round(float(x), 4) for x in current_x],
-        "slew": [float(x) for x in np.round(final_slew, 2)],
-        "max_slew": float(final_max_slew),
-        "smoothness": round(smoothness_val, 2),
-        "limit_used": float(limit_used) if limit_used is not None else None
-    }
 
 
 def main():
@@ -605,7 +479,7 @@ def main():
             N = len(v_ex)
             if N == 0: return
             
-            non_zero_indices = np.where(v_ex > 0.1)[0]
+            non_zero_indices = np.where(np.abs(v_ex) > 0.1)[0]
             if len(non_zero_indices) == 0:
                 first_active = 0; last_active = N - 1
             else:
@@ -622,10 +496,7 @@ def main():
             w_active = w_full[active_indices]
             w_sum_ex = np.sum(w_full * v_ex)
         
-            if mode in ('l1', 'hard'):
-                output = solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
-            else:
-                output = solve_l2(data, mode, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
+            output = solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
             
             print(json.dumps(output, cls=NumpyEncoder), flush=True)
         

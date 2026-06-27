@@ -895,7 +895,7 @@ td:nth-child(9), th:nth-child(9) {
 }
 
 .proposed-input {
-    width: 100px;
+    width: 125px;
     background: rgba(15, 23, 42, 0.6);
     border: 1px solid rgba(255, 255, 255, 0.2);
     color: var(--text-main);
