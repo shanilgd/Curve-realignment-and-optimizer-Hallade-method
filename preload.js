@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openFileDialog: () => ipcRenderer.invoke('open-file-dialog'),
     saveFileDialog: (defaultName) => ipcRenderer.invoke('save-file-dialog', defaultName),
     readExcelData: (filePath) => ipcRenderer.invoke('read-excel-data', filePath),
-    writeExcelData: (filePath, data) => ipcRenderer.invoke('write-excel-data', filePath, data),
+    writeExcelData: (filePath, data, curveDirMode, curveNum) => ipcRenderer.invoke('write-excel-data', filePath, data, curveDirMode, curveNum),
     downloadTemplate: () => ipcRenderer.invoke('download-template'),
     checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
     downloadUpdate: () => ipcRenderer.invoke('download-update'),

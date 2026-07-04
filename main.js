@@ -381,7 +381,7 @@ ipcMain.handle('read-excel-data', async (event, filePath) => {
 });
 
 // IPC Handler to write optimized Excel output
-ipcMain.handle('write-excel-data', async (event, filePath, data) => {
+ipcMain.handle('write-excel-data', async (event, filePath, data, curveDirMode, curveNum) => {
     try {
         const workbook = new ExcelJS.Workbook();
         const ws = workbook.addWorksheet('Curve Realignment');
@@ -406,7 +406,7 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
         
         // 2. Subtitle Row
         const subtitleRow = ws.getRow(2);
-        subtitleRow.getCell(1).value = "Curve Realignment Output Summary";
+        subtitleRow.getCell(1).value = curveNum ? `Curve Realignment Output Summary - ${curveNum}` : "Curve Realignment Output Summary";
         ws.mergeCells('A2:K2');
         subtitleRow.height = 25;
         
@@ -449,40 +449,24 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
             };
         });
         
-        // Helper to format slew with direction arrows based on physical direction
-        const formatSlewWithArrow = (slew, exg) => {
-            const slewR = Math.round(slew);
-            const absS = Math.abs(slewR);
-            if (absS === 0) return '0';
-            
-            const exgNum = exg === '' || exg === undefined ? 0 : Number(exg);
-            const isRH = (exgNum >= 0);
-            const dir = slewR < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
-            
-            if (dir === 'L') {
-                return '\u25C4 ' + absS;
-            } else {
-                return absS + ' \u25BA';
-            }
-        };
-
         // Populate data rows
         data.forEach((row, idx) => {
             const rowNum = 5 + idx;
             const excelRow = ws.getRow(rowNum);
             
-            const rawSlewText = formatSlewWithArrow(row.rawSlew, row.exg);
-            const corrSlewText = formatSlewWithArrow(row.corrSlew, row.exg);
-            
             const stnVal = isNaN(Number(row.stn)) ? row.stn : Number(row.stn);
-            const exgVal = row.exg === '' || row.exg === undefined ? '' : Number(Number(row.exg).toFixed(1));
-            const proVal = row.pro === '' || row.pro === undefined ? '' : Number(Number(row.pro).toFixed(1));
+            // Store FULL precision values - display rounding is handled by numFmt
+            const exgVal = row.exg === '' || row.exg === undefined ? '' : Number(row.exg);
+            const proVal = row.pro === '' || row.pro === undefined ? '' : Number(row.pro);
             const maxInVal = row.maxIn === '' || row.maxIn === undefined ? '' : Number(row.maxIn);
             const maxOutVal = row.maxOut === '' || row.maxOut === undefined ? '' : Number(row.maxOut);
-            const diffVal = row.diff === '' || row.diff === undefined ? '' : Number(Number(row.diff).toFixed(1));
-            const firstSumVal = row.firstSum === '' || row.firstSum === undefined ? '' : Number(Number(row.firstSum).toFixed(1));
-            const secondSumVal = row.secondSum === '' || row.secondSum === undefined ? '' : Number(Number(row.secondSum).toFixed(1));
-            const linCorrVal = row.linCorr === '' || row.linCorr === undefined ? '' : Math.round(Number(row.linCorr));
+            const diffVal = row.diff === '' || row.diff === undefined ? '' : Number(row.diff);
+            const firstSumVal = row.firstSum === '' || row.firstSum === undefined ? '' : Number(row.firstSum);
+            const secondSumVal = row.secondSum === '' || row.secondSum === undefined ? '' : Number(row.secondSum);
+            const linCorrVal = row.linCorr === '' || row.linCorr === undefined ? '' : Number(row.linCorr);
+            // Slew: store absolute full-precision value as number (direction shown via numFmt)
+            const rawSlewAbs = typeof row.rawSlew === 'number' ? Math.abs(row.rawSlew) : '';
+            const corrSlewAbs = typeof row.corrSlew === 'number' ? Math.abs(row.corrSlew) : '';
 
             excelRow.values = [
                 stnVal,
@@ -493,9 +477,9 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
                 diffVal,
                 firstSumVal,
                 secondSumVal,
-                rawSlewText,
+                rawSlewAbs,
                 linCorrVal,
-                corrSlewText
+                corrSlewAbs
             ];
             excelRow.height = 20;
             
@@ -508,10 +492,34 @@ ipcMain.handle('write-excel-data', async (event, filePath, data) => {
                     left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                     right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
                 };
+                // Versines (B,C), Diff (D), First Sum (E), Second Sum (F): 0.1mm display precision
                 if ([2, 3, 6, 7, 8].includes(colNumber)) {
                     cell.numFmt = '0.0';
                 }
+                // Slew columns (G, H, I): 1mm display precision (full precision stored)
+                if ([9, 10, 11].includes(colNumber)) {
+                    cell.numFmt = '0';
+                }
             });
+
+            // Apply direction arrows to slew cells via numFmt string literals
+            // numFmt format: "prefix "0" suffix" shows prefix/suffix around the number
+            const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
+            let isRH = (exgNum >= 0);
+            if (curveDirMode === 'LH') isRH = (exgNum < 0);
+
+            const getSlewFmt = (slewVal) => {
+                if (slewVal === '' || slewVal === undefined || Math.abs(slewVal) < 0.5) return '0';
+                const dir = slewVal < 0 ? (isRH ? 'R' : 'L') : (isRH ? 'L' : 'R');
+                return dir === 'L' ? '"\u25C4 "0' : '0" \u25BA"';
+            };
+
+            const rawCell = excelRow.getCell(9);
+            const linCell = excelRow.getCell(10);
+            const corrCell = excelRow.getCell(11);
+            if (typeof row.rawSlew === 'number') rawCell.numFmt = getSlewFmt(row.rawSlew);
+            if (typeof row.linCorr === 'number') linCell.numFmt = '0';
+            if (typeof row.corrSlew === 'number') corrCell.numFmt = getSlewFmt(row.corrSlew);
         });
         
         await workbook.xlsx.writeFile(filePath);
@@ -629,10 +637,34 @@ ipcMain.handle('download-template', async (event) => {
                     left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                     right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
                 };
+                // Versines (B,C), Diff (D), First Sum (E), Second Sum (F): 0.1mm display precision
                 if ([2, 3, 6, 7, 8].includes(colNumber)) {
                     cell.numFmt = '0.0';
                 }
+                // Slew columns (G, H, I): 1mm display precision (full precision stored)
+                if ([9, 10, 11].includes(colNumber)) {
+                    cell.numFmt = '0';
+                }
             });
+
+            // Apply direction arrows to slew cells via numFmt string literals
+            // numFmt format: "prefix "0" suffix" shows prefix/suffix around the number
+            const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
+            let isRH = (exgNum >= 0);
+            if (curveDirMode === 'LH') isRH = (exgNum < 0);
+
+            const getSlewFmt = (slewVal) => {
+                if (slewVal === '' || slewVal === undefined || Math.abs(slewVal) < 0.5) return '0';
+                const dir = slewVal < 0 ? (isRH ? 'R' : 'L') : (isRH ? 'L' : 'R');
+                return dir === 'L' ? '"\u25C4 "0' : '0" \u25BA"';
+            };
+
+            const rawCell = excelRow.getCell(9);
+            const linCell = excelRow.getCell(10);
+            const corrCell = excelRow.getCell(11);
+            if (typeof row.rawSlew === 'number') rawCell.numFmt = getSlewFmt(row.rawSlew);
+            if (typeof row.linCorr === 'number') linCell.numFmt = '0';
+            if (typeof row.corrSlew === 'number') corrCell.numFmt = getSlewFmt(row.corrSlew);
         });
         
         await workbook.xlsx.writeFile(filePath);

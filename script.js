@@ -152,6 +152,7 @@ tabLayout.addEventListener('click', () => {
     
     // Regenerate layout data and reset view
     layoutData = calculateLayoutData();
+    if (typeof syncCurveFlipped === 'function') syncCurveFlipped();
     resetLayoutView();
 });
 
@@ -328,7 +329,9 @@ btnExportExcel.addEventListener('click', async () => {
     const path = await window.electronAPI.saveFileDialog('Curve_Realignment_Output.xlsx');
     if (!path) return;
     
-    const result = await window.electronAPI.writeExcelData(path, curveData);
+    const dirMode = document.getElementById('curve-direction').value;
+    const curveNum = document.getElementById('curve-no').value;
+    const result = await window.electronAPI.writeExcelData(path, curveData, dirMode, curveNum);
     if (result.success) {
         showStatus("Excel output saved successfully!", "success");
     } else {
@@ -486,9 +489,18 @@ btnClear.addEventListener('click', () => {
 // Slew Math Recalculation (Exactly matches Excel)
 function getSlewDirection(slew, exg) {
     if (Math.abs(slew) < 0.05) return "";
-    const isRH = (parseFloat(exg) >= 0);
+    const isRH = checkIsRH(exg);
     const dir = slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
     return dir;
+}
+
+
+function checkIsRH(exg) {
+    const dirMode = document.getElementById('curve-direction') ? document.getElementById('curve-direction').value : 'AUTO';
+    // LH Mode: +ve versine means LH, -ve means RH
+    if (dirMode === 'LH') return (parseFloat(exg) < 0);
+    // RH / AUTO Mode: +ve versine means RH, -ve means LH
+    return (parseFloat(exg) >= 0);
 }
 
 function formatVal(val) {
@@ -554,6 +566,7 @@ function recalculate() {
     // Update layout data if helper is defined
     if (typeof calculateLayoutData === 'function') {
         layoutData = calculateLayoutData();
+    if (typeof syncCurveFlipped === 'function') syncCurveFlipped();
         const contentLayout = document.getElementById('content-layout');
 const contentTamping = document.getElementById('content-tamping');
         if (contentLayout && contentLayout.classList.contains('active')) {
@@ -783,17 +796,17 @@ tableBody.addEventListener('mouseover', (e) => {
             result = row.secondSum.toFixed(2);
         } else if (col === 'G') {
             title = 'Raw Slew (G)';
-            const isLH = (row.exg < 0);
+            const isLH = !checkIsRH(row.exg);
             formula = isLH ? 'G = 2 &times; Second Sum (F) (LH Curve - Sign Flipped)' : 'G = -2 &times; Second Sum (F) (RH Curve)';
             calc = isLH ? `G = 2 &times; ${row.secondSum.toFixed(2)}` : `G = -2 &times; ${row.secondSum.toFixed(2)}`;
             const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
             result = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
         } else if (col === 'H') {
             title = 'Linear Correction (H)';
-            const isLH = (row.exg < 0);
+            const isLH = !checkIsRH(row.exg);
             formula = isLH ? 'H = - (Final Raw Slew &times; (Current Index / Total Intervals)) (LH Curve)' : 'H = Final Raw Slew &times; (Current Index / Total Intervals) (RH Curve)';
             const finalRaw = curveData[N-1].rawSlew;
-            const lastIsLH = (curveData[N-1].exg < 0);
+            const lastIsLH = !checkIsRH(curveData[N-1].exg);
             const needsFlip = (isLH !== lastIsLH);
             calc = needsFlip ? `H = - (${finalRaw.toFixed(0)} &times; (${idx} / ${N-1}))` : `H = ${finalRaw.toFixed(0)} &times; (${idx} / ${N-1})`;
             result = row.linCorr.toFixed(0) + ' mm';
@@ -1270,6 +1283,18 @@ function getScaledLayoutData() {
     }));
     
     return { exPts, prPts };
+}
+
+
+function syncCurveFlipped() {
+    const dirMode = document.getElementById('curve-direction') ? document.getElementById('curve-direction').value : 'AUTO';
+    // If LH mode is selected, we automatically flip the curve layout so it correctly bends left
+    curveFlipped = (dirMode === 'LH');
+    
+    const flipBtn = document.getElementById('flip-curve-btn');
+    if (flipBtn) {
+        flipBtn.classList.toggle('active', curveFlipped);
+    }
 }
 
 function resetLayoutView() {
@@ -1908,7 +1933,7 @@ function renderTampingTable() {
             slewColor = '#94a3b8';
         } else {
             const exgVal = row.exg === '' ? 0 : parseFloat(row.exg);
-            const isRH = (exgVal >= 0);
+            const isRH = checkIsRH(exgVal);
             const dir = slewRounded < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
             if (dir === 'L') {
                 slewDisplay = '\u25C4 ' + absSlewRounded;
@@ -1929,3 +1954,21 @@ function renderTampingTable() {
         tbody.appendChild(tr);
     });
 }
+
+
+// Auto-update UI when Curve Direction changes
+document.addEventListener('DOMContentLoaded', () => {
+    const curveDirEl = document.getElementById('curve-direction');
+    if (curveDirEl) {
+        curveDirEl.addEventListener('change', () => {
+            if (typeof syncCurveFlipped === 'function') syncCurveFlipped();
+            if (typeof curveData !== 'undefined' && curveData.length > 0) {
+                renderTable();
+                if (typeof updateCharts === 'function') updateCharts();
+                if (typeof resetLayoutView === 'function') resetLayoutView();
+                if (typeof drawLayout === 'function') drawLayout();
+                if (typeof renderTampingTable === 'function') renderTampingTable();
+            }
+        });
+    }
+});
