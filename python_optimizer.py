@@ -44,7 +44,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     c_obj = np.zeros(n_vars)
     mode = data.get('mode', 'l1')
     
-    if mode == 'l2':
+    if mode in ['l2', 'hard']:
         # Gentle Tracking Mode (L2-like): 
         # Focus on second difference (U2) to create rounded, smooth, parabola-like curves.
         # Stronger pull on Slew to keep it tracking the original curve shape.
@@ -148,7 +148,6 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
         A_eq[row, idx2] = -1.0
         b_eq[row] = 0.0
         row += 1
-        
     # A_ub builder
     max_grad = data.get("max_gradient")
     num_ub = 2 * (N - 1) + 2 * (N - 2) + 2 * N
@@ -227,7 +226,7 @@ def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_ac
     mode = data.get("mode", "l1")
     if limit is not None:
         limits_to_try = [limit]
-    elif mode == 'l2':
+    elif mode in ['l2', 'hard']:
         # Auto-detect tightest possible slew for L2 Tracking
         limits_to_try = [10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 200.0, 500.0, None]
     else:

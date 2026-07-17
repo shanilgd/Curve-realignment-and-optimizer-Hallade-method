@@ -463,7 +463,6 @@ td input:focus {
 
 /* Highlighting slew column */
 td:nth-child(9), th:nth-child(9) {
-    background: rgba(59, 130, 246, 0.08);
     font-weight: 600;
 }
 
@@ -1199,3 +1198,295 @@ body {
     background: rgba(59, 130, 246, 0.2) !important;
 }
 
+
+
+/* Patch for Slew Tooltip Pointer Events */
+.slew-tooltip.visible {
+    pointer-events: auto !important;
+}
+
+
+/* --- Light Theme Overrides --- */
+[data-theme="light"] {
+    --bg-dark: #f8fafc;
+    --card-bg: rgba(255, 255, 255, 0.95);
+    --card-border: rgba(0, 0, 0, 0.1);
+    --text-main: #0f172a;
+    --text-muted: #475569;
+    --input-bg: rgba(241, 245, 249, 0.9);
+    --input-border: rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="light"] .titlebar {
+    background-color: rgba(241, 245, 249, 0.95);
+    border-bottom: 1px solid var(--card-border);
+}
+
+[data-theme="light"] .titlebar-title {
+    color: var(--text-main);
+}
+
+[data-theme="light"] .window-controls .control-btn {
+    color: var(--text-main);
+}
+
+[data-theme="light"] .window-controls .control-btn:hover {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="light"] .window-controls .control-btn.close-btn:hover {
+    background-color: var(--danger);
+    color: #fff;
+}
+
+[data-theme="light"] .action-btn {
+    background: rgba(255, 255, 255, 0.8);
+    border: 1px solid var(--card-border);
+    color: var(--text-main);
+}
+
+[data-theme="light"] .action-btn:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="light"] .action-btn.primary {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+}
+
+[data-theme="light"] .action-btn.primary:hover {
+    background: var(--primary-hover);
+}
+
+[data-theme="light"] .main-tab-btn {
+    background: rgba(241, 245, 249, 0.8);
+    color: var(--text-muted);
+    border: 1px solid var(--card-border);
+}
+
+[data-theme="light"] .main-tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+}
+
+[data-theme="light"] .stat-card {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--card-border);
+}
+
+[data-theme="light"] .data-table th {
+    background-color: rgba(241, 245, 249, 0.9);
+    color: var(--text-main);
+}
+
+[data-theme="light"] .data-table tr:hover {
+    background-color: rgba(0, 0, 0, 0.02);
+}
+
+[data-theme="light"] .data-table input {
+    color: var(--text-main);
+}
+
+
+/* --- Light Theme Bug Fixes --- */
+[data-theme="light"] #chart-layout {
+    background: rgba(241, 245, 249, 0.8) !important;
+    border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+
+[data-theme="light"] .data-table th {
+    color: #0f172a !important;
+    font-weight: 600 !important;
+    background-color: rgba(226, 232, 240, 0.9) !important;
+}
+
+[data-theme="light"] .data-table input {
+    color: #0f172a !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+}
+
+[data-theme="light"] .data-table input.is-locked {
+    color: #dc2626 !important;
+    background: rgba(254, 226, 226, 0.9) !important;
+}
+
+[data-theme="light"] .data-table td.negative {
+    color: #dc2626 !important;
+}
+
+[data-theme="light"] .data-table td.positive {
+    color: #2563eb !important;
+}
+
+
+/* --- Aggressive Light Theme Fixes --- */
+
+/* Curve Layout Chart Background */
+[data-theme="light"] #chart-layout {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+/* Stat Panels */
+[data-theme="light"] .stat-card {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+}
+[data-theme="light"] .stat-title {
+    color: #475569 !important;
+    font-weight: 600 !important;
+}
+[data-theme="light"] .stat-value {
+    color: #0f172a !important;
+}
+
+/* Calculation Table Headers */
+[data-theme="light"] table th,
+[data-theme="light"] .data-table th,
+[data-theme="light"] thead th {
+    color: #0f172a !important;
+    background-color: #e2e8f0 !important;
+    font-weight: 700 !important;
+}
+
+/* Table Input Fields (Proposed Versine, etc.) */
+[data-theme="light"] table input,
+[data-theme="light"] .data-table input,
+[data-theme="light"] .proposed-input,
+[data-theme="light"] .cell-pro,
+[data-theme="light"] .cell-exg {
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    font-weight: 600 !important;
+}
+
+/* Locked Inputs */
+[data-theme="light"] .proposed-input.is-locked,
+[data-theme="light"] input.is-locked {
+    color: #b91c1c !important;
+    background-color: #fef2f2 !important;
+    border: 1px solid #f87171 !important;
+}
+
+/* Tamping Table and Specific Columns */
+[data-theme="light"] th:nth-child(9),
+[data-theme="light"] td:nth-child(9) {
+    color: #0f172a !important;
+}
+
+
+
+/* --- Final Polish Light Theme Button Fixes --- */
+[data-theme="light"] .btn,
+[data-theme="light"] .btn-modern,
+[data-theme="light"] .btn-icon-only {
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+}
+
+[data-theme="light"] .btn i,
+[data-theme="light"] .btn-modern i {
+    color: #0f172a !important;
+}
+
+/* Retain white text for primary danger button if needed, 
+   but user asked for all buttons to have dark text in light theme.
+   Let's ensure the danger button has dark text on light red background. */
+[data-theme="light"] .btn.danger {
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+    border-color: #f87171 !important;
+}
+[data-theme="light"] .btn.danger i {
+    color: #b91c1c !important;
+}
+
+[data-theme="light"] .btn:disabled,
+[data-theme="light"] .btn:disabled i {
+    color: #94a3b8 !important;
+    border-color: #cbd5e1 !important;
+    background: #f1f5f9 !important;
+}
+
+
+/* --- Absolute Final Light Theme Fixes --- */
+[data-theme="light"] .stat-item,
+[data-theme="light"] .right-panel > .stats-card .stat-item {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+}
+
+[data-theme="light"] .stat-label,
+[data-theme="light"] .right-panel > .stats-card .stat-label {
+    color: #475569 !important;
+    font-weight: 700 !important;
+}
+
+[data-theme="light"] .stat-value {
+    color: #0f172a !important;
+}
+
+[data-theme="light"] .card-body {
+    background: #f8fafc !important;
+}
+
+
+/* --- Light Theme Tooltip Fixes --- */
+[data-theme="light"] .calc-tooltip,
+[data-theme="light"] .slew-tooltip {
+    background: rgba(255, 255, 255, 0.98) !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+}
+
+[data-theme="light"] .calc-tooltip h4,
+[data-theme="light"] .slew-tooltip h4 {
+    color: #2563eb !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+
+[data-theme="light"] .slew-tooltip h4 i {
+    color: #2563eb !important;
+}
+
+[data-theme="light"] .calc-tooltip .formula {
+    color: #475569 !important;
+}
+
+[data-theme="light"] .calc-tooltip .calculation {
+    color: #0f172a !important;
+}
+
+[data-theme="light"] .calc-tooltip .result {
+    color: #059669 !important;
+}
+
+[data-theme="light"] .slew-tooltip .tooltip-value {
+    color: #e11d48 !important;
+}
+
+[data-theme="light"] .slew-tooltip .tooltip-value span {
+    color: #64748b !important;
+}
+
+[data-theme="light"] .slew-tooltip .station-item {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+
+[data-theme="light"] .slew-tooltip .station-badge {
+    background: #eff6ff !important;
+    color: #2563eb !important;
+}
+
+[data-theme="light"] .slew-tooltip .station-val.positive {
+    color: #059669 !important;
+}
+
+[data-theme="light"] .slew-tooltip .station-val.negative {
+    color: #dc2626 !important;
+}

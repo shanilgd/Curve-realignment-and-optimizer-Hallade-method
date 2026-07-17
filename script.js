@@ -123,7 +123,7 @@ if (btnExportTamping) {
         }
         try {
             console.log('[TAMPING] Calling electronAPI.exportTampingExcel...');
-            const result = await window.electronAPI.exportTampingExcel({ rows: tampingData });
+            const result = await window.electronAPI.exportTampingExcel({ rows: tampingData, curveDirMode: document.getElementById('curve-direction') ? document.getElementById('curve-direction').value : 'AUTO' });
             console.log('[TAMPING] Result:', result);
             if (result && result.success) {
                 showToast('Tamping data exported successfully!', 'success');
@@ -427,14 +427,7 @@ btnOptimize.addEventListener('click', async () => {
         }
         document.getElementById('stat-total-versine').textContent = curveData.reduce((s, r) => s + r.exg, 0) + " mm";
         
-          const smoothEl = document.getElementById('stat-smoothness');
-          if (response.smoothness !== undefined) {
-              smoothEl.innerHTML = `&Sigma; |V<sub>n+1</sub> - V<sub>n</sub>| = ${response.smoothness.toFixed(2)}`;
-          } else {
-              smoothEl.textContent = "N/A";
-          }
-          smoothEl.title = "";
-          smoothEl.style.cursor = "default";
+          
 
         document.getElementById('stat-total-stns').textContent = curveData.length;
 
@@ -489,9 +482,18 @@ btnClear.addEventListener('click', () => {
 // Slew Math Recalculation (Exactly matches Excel)
 function getSlewDirection(slew, exg) {
     if (Math.abs(slew) < 0.05) return "";
-    const isRH = checkIsRH(exg);
-    const dir = slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
-    return dir;
+    const dirMode = document.getElementById('curve-direction') ? document.getElementById('curve-direction').value : 'AUTO';
+    
+    let isRH = true;
+    if (dirMode === 'LH') {
+        isRH = false;
+    } else if (dirMode === 'AUTO') {
+        // Evaluate overall curve direction to prevent local negative versines from flipping arrows
+        const sumExg = typeof curveData !== 'undefined' ? curveData.reduce((s, r) => s + (r.exg || 0), 0) : 0;
+        isRH = sumExg >= 0;
+    }
+    
+    return slew < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
 }
 
 
@@ -533,12 +535,10 @@ function recalculate() {
         row.linCorr = lastRawSlew * idx / (N - 1);
         row.corrSlew = row.rawSlew - row.linCorr;
         
-        // Flip sign for Left Hand curve stations to make Negative = Inward, Positive = Outward
-        if (row.exg < 0) {
-            row.rawSlew = -row.rawSlew;
-            row.linCorr = -row.linCorr;
-            row.corrSlew = -row.corrSlew;
-        }
+        // NOTE: corrSlew = -2 * secondSum is already sign-consistent for both RH and LH curves.
+        // Positive corrSlew = Outward slew, Negative corrSlew = Inward slew.
+        // The arrow direction (L/R) is resolved by checkIsRH() during rendering.
+        // No sign flip needed here.
     });
     
     // Update Stats
@@ -574,18 +574,12 @@ const contentTamping = document.getElementById('content-tamping');
         }
     }
     
-    let smoothVal = 0;
-    let count = 0;
-    for (let i = 2; i < N; i++) {
-        const diff2 = curveData[i].pro - 2 * curveData[i-1].pro + curveData[i-2].pro;
-        smoothVal += diff2 * diff2;
-        count++;
-    }
-    const avgSmoothness = count > 0 ? (smoothVal / count) : 0;
+    // Total Track Shift (Sum of absolute slews) - represents total work/effort
+    const totalShift = curveData.reduce((sum, r) => sum + Math.abs(r.corrSlew || 0), 0);
     const smoothnessEl = document.getElementById('stat-smoothness');
     if (smoothnessEl) {
-        smoothnessEl.innerHTML = `&Sigma; |V<sub>n+1</sub> - V<sub>n</sub>| = ${avgSmoothness.toFixed(2)}`;
-        smoothnessEl.title = "";
+        smoothnessEl.innerHTML = formatVal(totalShift) + ' <span style="font-size:0.7em">mm</span>';
+        smoothnessEl.title = "Total absolute slew required";
     }
 }
 
@@ -602,8 +596,9 @@ function renderTable() {
         // Color class for corrected slew
         
         
-        const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-        const rawSlewText = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        let rawSlewText = row.rawSlew.toFixed(0);
+        if (parseFloat(rawSlewText) > 0) rawSlewText = "+" + rawSlewText;
+        if (rawSlewText === "-0") rawSlewText = "0";
         const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
         const corrSlewText = Math.abs(row.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
           let slewClass = 'slew-zero';
@@ -638,6 +633,7 @@ function renderTable() {
     document.querySelectorAll('.cell-exg').forEach(input => {
         input.addEventListener('change', (e) => {
             const idx = parseInt(e.target.dataset.idx);
+            saveState();
             curveData[idx].exg = parseFloat(e.target.value) || 0;
             recalculate();
             updateRowValues(idx);
@@ -648,6 +644,7 @@ function renderTable() {
     document.querySelectorAll('.cell-pro').forEach(input => {
         input.addEventListener('change', (e) => {
             const idx = parseInt(e.target.dataset.idx);
+            saveState();
             curveData[idx].pro = parseFloat(e.target.value) || 0;
             recalculate();
             updateRowValues(idx);
@@ -690,8 +687,9 @@ function updateRowValues(idx) {
         
         
         
-        const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-        const rawSlewText = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        let rawSlewText = row.rawSlew.toFixed(0);
+        if (parseFloat(rawSlewText) > 0) rawSlewText = "+" + rawSlewText;
+        if (rawSlewText === "-0") rawSlewText = "0";
         const corrSlewDir = getSlewDirection(row.corrSlew, row.exg);
         const corrSlewText = Math.abs(row.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
           let slewClass = 'slew-zero';
@@ -795,20 +793,18 @@ tableBody.addEventListener('mouseover', (e) => {
             calc = `F = ${prevF.toFixed(2)} + ${prevE.toFixed(2)}`;
             result = row.secondSum.toFixed(2);
         } else if (col === 'G') {
-            title = 'Raw Slew (G)';
-            const isLH = !checkIsRH(row.exg);
-            formula = isLH ? 'G = 2 &times; Second Sum (F) (LH Curve - Sign Flipped)' : 'G = -2 &times; Second Sum (F) (RH Curve)';
-            calc = isLH ? `G = 2 &times; ${row.secondSum.toFixed(2)}` : `G = -2 &times; ${row.secondSum.toFixed(2)}`;
-            const rawSlewDir = getSlewDirection(row.rawSlew, row.exg);
-            result = Math.abs(row.rawSlew).toFixed(0) + (rawSlewDir ? ` (${rawSlewDir})` : "");
+        title = 'Raw Slew (G)';
+        formula = 'G = -2 &times; Second Sum (F)';
+        calc = `G = -2 &times; ${row.secondSum.toFixed(2)}`;
+        let rawSlewText = row.rawSlew.toFixed(0);
+        if (parseFloat(rawSlewText) > 0) rawSlewText = "+" + rawSlewText;
+        if (rawSlewText === "-0") rawSlewText = "0";
+        result = rawSlewText;
         } else if (col === 'H') {
-            title = 'Linear Correction (H)';
-            const isLH = !checkIsRH(row.exg);
-            formula = isLH ? 'H = - (Final Raw Slew &times; (Current Index / Total Intervals)) (LH Curve)' : 'H = Final Raw Slew &times; (Current Index / Total Intervals) (RH Curve)';
-            const finalRaw = curveData[N-1].rawSlew;
-            const lastIsLH = !checkIsRH(curveData[N-1].exg);
-            const needsFlip = (isLH !== lastIsLH);
-            calc = needsFlip ? `H = - (${finalRaw.toFixed(0)} &times; (${idx} / ${N-1}))` : `H = ${finalRaw.toFixed(0)} &times; (${idx} / ${N-1})`;
+        title = 'Linear Correction (H)';
+        formula = 'H = Final Raw Slew &times; (Current Index / Total Intervals)';
+        const finalRaw = curveData[N-1].rawSlew;
+        calc = `H = ${finalRaw.toFixed(0)} &times; (${idx} / ${N-1})`;
             result = row.linCorr.toFixed(0) + ' mm';
         } else if (col === 'I') {
             title = 'Corrected Slew (I)';
@@ -849,7 +845,7 @@ tableBody.addEventListener('mouseout', (e) => {
 // Custom Slew Tooltip Logic
 const slewTooltip = document.getElementById('slew-tooltip');
 if (statMaxSlew && slewTooltip) {
-    statMaxSlew.addEventListener('mouseenter', () => {
+    statMaxSlew.addEventListener('click', () => {
         if (!curveData || curveData.length === 0) return;
         
         // Find maximum absolute slew
@@ -880,12 +876,20 @@ if (statMaxSlew && slewTooltip) {
         });
         
         slewTooltip.innerHTML = `
-            <h4><i class="fa-solid fa-location-dot"></i> Max Slew Stations</h4>
-            <div class="tooltip-value">${roundedMax} <span>mm (max)</span></div>
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+                <h4 style="margin: 0; padding-bottom: 0; border: none;"><i class="fa-solid fa-location-dot"></i> Max Slew Stations</h4>
+                <i class="fa-solid fa-xmark close-slew-btn" style="cursor: pointer; color: #94a3b8; font-size: 1.1rem; padding: 0 4px;"></i>
+            </div>
+            <div class="tooltip-value" style="margin-top: -4px;">${roundedMax} <span>mm (max)</span></div>
             <div class="station-list">
                 ${stationListHtml}
             </div>
         `;
+
+        // Explicit event listener for close button (avoids inline CSP blocks)
+        const closeBtn = slewTooltip.querySelector('.close-slew-btn');
+        if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); slewTooltip.classList.remove('visible'); });
+
         
         // Position tooltip
         const rect = statMaxSlew.getBoundingClientRect();
@@ -920,9 +924,7 @@ if (statMaxSlew && slewTooltip) {
         }, 0);
     });
     
-    statMaxSlew.addEventListener('mouseleave', () => {
-        slewTooltip.classList.remove('visible');
-    });
+    
 }
 
 
@@ -1197,14 +1199,14 @@ function calculateLayoutData() {
         xP += d * Math.cos(thetaP);
         yP += d * Math.sin(thetaP);
     });
-    
+
     // ---- Step 3: Align proposed endpoints to existing ----
     if (N >= 2) {
         const exEnd = ex2D[N - 1];
         const prEnd = pr2D[N - 1];
         const exLen = Math.hypot(exEnd.x, exEnd.y);
         const prLen = Math.hypot(prEnd.x, prEnd.y);
-        
+
         if (prLen > 0.001 && exLen > 0.001) {
             const exAngle = Math.atan2(exEnd.y, exEnd.x);
             const prAngle = Math.atan2(prEnd.y, prEnd.x);
@@ -1212,7 +1214,7 @@ function calculateLayoutData() {
             const scale = exLen / prLen;
             const cosA = Math.cos(dAngle);
             const sinA = Math.sin(dAngle);
-            
+
             pr2D.forEach(pt => {
                 const ox = pt.x, oy = pt.y;
                 pt.x = (ox * cosA - oy * sinA) * scale;
@@ -1220,7 +1222,7 @@ function calculateLayoutData() {
             });
         }
     }
-    
+
     // ---- Step 4: Project both tracks into chord-aligned coordinates ----
     // The chord goes from the first to the last existing station.
     // X_chord = distance along chord direction, Y_chord = perpendicular offset.
@@ -1252,11 +1254,24 @@ function calculateLayoutData() {
             y: perpE
         });
         
-        // Proposed: perpendicular offset from the SAME chord
-        const dxP = pr2D[i].x - x0;
-        const dyP = pr2D[i].y - y0;
-        const perpP = -dxP * sinC + dyP * cosC;
-        
+        // Proposed track: use LOCAL track perpendicular at each existing station.
+        // Correctly handles both RH and LH without sign inversion at transitions.
+        //
+        // Canvas convention: Y increases DOWNWARD. Positive Y = visually DOWN = RIGHT.
+        // For a track with heading theta:
+        //   Right-perpendicular vector = (-sin(theta), cos(theta)) in this canvas.
+        //   Because for theta=0 (going east): (-sin(0), cos(0)) = (0, +1) = downward = RIGHT ✓
+        //
+        // local_perp = dot(displacement, right_perp_vector)
+        //   > 0 => proposed displaced to the RIGHT of track => perpP > perpE (lower on canvas) ✓
+        //   < 0 => proposed displaced to the LEFT  of track => perpP < perpE (higher on canvas) ✓
+        // So: perpP = perpE + local_perp
+        const thetaLocal = ex2D[i].theta;
+        const dispX = pr2D[i].x - ex2D[i].x;
+        const dispY = pr2D[i].y - ex2D[i].y;
+        const local_perp = dispX * (-Math.sin(thetaLocal)) + dispY * Math.cos(thetaLocal);
+        const perpP = perpE + local_perp;
+
         proposed.push({
             stn: curveData[i].stn,
             x: arcLen,
@@ -1288,9 +1303,23 @@ function getScaledLayoutData() {
 
 function syncCurveFlipped() {
     const dirMode = document.getElementById('curve-direction') ? document.getElementById('curve-direction').value : 'AUTO';
-    // If LH mode is selected, we automatically flip the curve layout so it correctly bends left
-    curveFlipped = (dirMode === 'LH');
-    
+
+    // The layout geometry naturally encodes direction from versine signs via angular integration:
+    //   Positive versines -> track bends in +Y (RH curve).
+    //   Negative versines -> track bends in -Y (LH curve).
+    // S-curves (reverse curves) are handled automatically by the sign changes mid-curve.
+    // We only apply a canvas flip when an explicit override is chosen.
+
+    if (dirMode === 'LH') {
+        // User declared this is a LH curve (versines entered as positive but physical = LH).
+        // Flip the whole layout so it bends left/upward consistently with the table.
+        curveFlipped = true;
+    } else {
+        // AUTO or RH: trust the raw versine signs. The angular integration already
+        // correctly bends the layout in the right direction for both simple and S-curves.
+        curveFlipped = false;
+    }
+
     const flipBtn = document.getElementById('flip-curve-btn');
     if (flipBtn) {
         flipBtn.classList.toggle('active', curveFlipped);
@@ -1426,28 +1455,28 @@ function drawLayout() {
     const { exPts, prPts } = getScaledLayoutData();
     
     ctx.save();
-    ctx.translate(panX, panY);
-    ctx.scale(zoom, zoom);
     
     drawGrid(ctx, canvas);
     
     // 1. Draw Existing Track (solid blue, smooth spline)
     ctx.beginPath();
     ctx.strokeStyle = '#3b82f6';
-    ctx.lineWidth = 1.5 / zoom;
+    ctx.lineWidth = 1.5;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    naturalCubicSplinePath(ctx, exPts);
+    const mappedEx = exPts.map(p => ({ x: p.x * zoom + panX, y: p.y * zoom + panY }));
+    naturalCubicSplinePath(ctx, mappedEx);
     ctx.stroke();
     
     // 2. Draw Proposed Track (dashed green, smooth spline)
     ctx.beginPath();
     ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 1.5 / zoom;
+    ctx.lineWidth = 1.5;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.setLineDash([8 / zoom, 5 / zoom]);
-    naturalCubicSplinePath(ctx, prPts);
+    ctx.setLineDash([8, 5]);
+    const mappedPr = prPts.map(p => ({ x: p.x * zoom + panX, y: p.y * zoom + panY }));
+    naturalCubicSplinePath(ctx, mappedPr);
     ctx.stroke();
     ctx.setLineDash([]);
     
@@ -1456,21 +1485,21 @@ function drawLayout() {
         // Existing point (blue dot)
         ctx.beginPath();
         ctx.fillStyle = '#60a5fa';
-        ctx.arc(pt.x, pt.y, 3.5 / zoom, 0, 2 * Math.PI);
+        ctx.arc(pt.x * zoom + panX, pt.y * zoom + panY, 3.5, 0, 2 * Math.PI);
         ctx.fill();
         
         // Proposed point (green dot)
         const pp = prPts[idx];
         ctx.beginPath();
         ctx.fillStyle = '#f87171';
-        ctx.arc(pp.x, pp.y, 2.5 / zoom, 0, 2 * Math.PI);
+        ctx.arc(pp.x * zoom + panX, pp.y * zoom + panY, 2.5, 0, 2 * Math.PI);
         ctx.fill();
         
         // Station labels at sufficient zoom
         if (zoom > 1.5) {
             ctx.fillStyle = '#94a3b8';
-            ctx.font = `${10 / zoom}px sans-serif`;
-            ctx.fillText(layoutData.existing[idx].stn, pt.x + 6 / zoom, pt.y - 6 / zoom);
+            ctx.font = '10px sans-serif';
+            ctx.fillText(layoutData.existing[idx].stn, pt.x * zoom + panX + 6, pt.y * zoom + panY - 6);
         }
     });
     
@@ -1551,19 +1580,19 @@ function drawGrid(ctx, canvas) {
     const startGY = Math.floor(minY / gridSpacing) * gridSpacing;
     const endGY = Math.ceil(maxY / gridSpacing) * gridSpacing;
     
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 1 / zoom;
+    ctx.strokeStyle = (typeof isLightMode !== 'undefined' && isLightMode) ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
     
     for (let gx = startGX; gx <= endGX; gx += gridSpacing) {
         ctx.beginPath();
-        ctx.moveTo(gx, minY);
-        ctx.lineTo(gx, maxY);
+        ctx.moveTo(gx * zoom + panX, minY * zoom + panY);
+        ctx.lineTo(gx * zoom + panX, maxY * zoom + panY);
         ctx.stroke();
     }
     for (let gy = startGY; gy <= endGY; gy += gridSpacing) {
         ctx.beginPath();
-        ctx.moveTo(minX, gy);
-        ctx.lineTo(maxX, gy);
+        ctx.moveTo(minX * zoom + panX, gy * zoom + panY);
+        ctx.lineTo(maxX * zoom + panX, gy * zoom + panY);
         ctx.stroke();
     }
 }
@@ -1688,7 +1717,7 @@ if (flipBtn) {
             tooltip.innerHTML = '<div style="font-weight:700;color:#60a5fa;margin-bottom:6px;font-size:0.9rem;">Station ' + pt.stn + '</div>'
                 + '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:3px;"><span style="color:#94a3b8;">Existing Versine:</span> <strong>' + formatVal(pt.exg) + ' mm</strong></div>'
                 + '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:3px;"><span style="color:#94a3b8;">Proposed Versine:</span> <strong>' + formatVal(pt.pro) + ' mm</strong></div>'
-                + '<div style="display:flex;justify-content:space-between;gap:20px;border-top:1px solid rgba(255,255,255,0.15);padding-top:5px;margin-top:5px;"><span style="color:#94a3b8;">Corrected Slew:</span> <strong style="color:' + (Math.abs(pt.slew) < 0.05 ? '#94a3b8' : (pt.slew < 0 ? '#f87171' : '#60a5fa')) + '">' + slewText + '</strong></div>';
+                + '<div style="display:flex;justify-content:space-between;gap:20px;border-top:1px solid rgba(255,255,255,0.15);padding-top:5px;margin-top:5px;"><span style="color:#94a3b8;">Corrected Slew:</span> <strong style="color:' + (Math.abs(pt.slew) < 0.05 ? '#94a3b8' : (slewDir === 'R' ? '#60a5fa' : '#f87171')) + '">' + slewText + '</strong></div>';
         } else if (tooltip) {
             tooltip.style.display = 'none';
         }
@@ -1839,27 +1868,20 @@ function generateTampingData() {
         const v = parseFloat(row.pro);
         return isNaN(v) ? 0 : v;
     });
-    // We interpolate physical shift (Right=positive, Left=negative) instead of raw mathematical slew
-    // to avoid artificial kinks (direction flips) when an S-curve changes hand.
-    const slews_physical = curveData.map(row => {
-        const v = parseFloat(row.corrSlew);
-        if (isNaN(v)) return 0;
-        const exgVal = parseFloat(row.exg) || 0;
-        return (exgVal >= 0) ? -v : v;
-    });
-    
+    // Raw slew is physically continuous across S-curves, so we interpolate it directly.
+    const slews_raw = curveData.map(row => parseFloat(row.corrSlew) || 0);
+
     // Create interpolators using index-based X-axis
     const interpExgV = getLinearInterpolation(xAxis, exgV);
     const interpProV = getLinearInterpolation(xAxis, proV);
-    const interpSlewPhysical = getCubicSplineInterpolation(xAxis, slews_physical);
+    const interpSlew = getCubicSplineInterpolation(xAxis, slews_raw);
     
     tampingData = [];
     
     for (let i = 0; i < n - 1; i++) {
         // Add standard station
         const stn_exg = exgV[i];
-        const stn_phys_slew = slews_physical[i];
-        const stn_math_slew = (stn_exg >= 0) ? -stn_phys_slew : stn_phys_slew;
+        const stn_math_slew = slews_raw[i];
         
         tampingData.push({
             stn: curveData[i].stn,
@@ -1875,8 +1897,7 @@ function generateTampingData() {
             const xi = i + j / 3.0;
             const iexg = interpExgV(xi);
             const ipro = interpProV(xi);
-            const iphys_slew = interpSlewPhysical(xi);
-            const imath_slew = (iexg >= 0) ? -iphys_slew : iphys_slew;
+            const imath_slew = interpSlew(xi);
             
             tampingData.push({
                 stn: "",
@@ -1892,8 +1913,7 @@ function generateTampingData() {
     // Add the very last standard station
     const lastIdx = n - 1;
     const last_exg = exgV[lastIdx];
-    const last_phys_slew = slews_physical[lastIdx];
-    const last_math_slew = (last_exg >= 0) ? -last_phys_slew : last_phys_slew;
+    const last_math_slew = slews_raw[lastIdx];
     tampingData.push({
         stn: curveData[lastIdx].stn,
         exg: formatVal(last_exg),
@@ -1933,8 +1953,7 @@ function renderTampingTable() {
             slewColor = '#94a3b8';
         } else {
             const exgVal = row.exg === '' ? 0 : parseFloat(row.exg);
-            const isRH = checkIsRH(exgVal);
-            const dir = slewRounded < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+            const dir = getSlewDirection(slewRounded, row.exg) || (slewRounded < 0 ? "R" : "L");
             if (dir === 'L') {
                 slewDisplay = '\u25C4 ' + absSlewRounded;
                 slewColor = '#f87171';
@@ -1972,3 +1991,114 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+/* ===================================================================== */
+/*                   ADVANCED UX UX ENHANCEMENTS                         */
+/* ===================================================================== */
+
+// --- 1. Undo / Redo System ---
+let undoStack = [];
+let redoStack = [];
+
+function saveState() {
+    // Deep copy curveData
+    const state = JSON.parse(JSON.stringify(curveData));
+    undoStack.push(state);
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = []; // Clear redo stack on new action
+    updateUndoRedoUI();
+}
+
+function undo() {
+    if (undoStack.length === 0) return;
+    const currentState = JSON.parse(JSON.stringify(curveData));
+    redoStack.push(currentState);
+    
+    curveData = undoStack.pop();
+    updateUndoRedoUI();
+    recalculate();
+    renderTable();
+    updateCharts();
+}
+
+function redo() {
+    if (redoStack.length === 0) return;
+    const currentState = JSON.parse(JSON.stringify(curveData));
+    undoStack.push(currentState);
+    
+    curveData = redoStack.pop();
+    updateUndoRedoUI();
+    recalculate();
+    renderTable();
+    updateCharts();
+}
+
+function updateUndoRedoUI() {
+    const btnUndo = document.getElementById('btn-undo');
+    const btnRedo = document.getElementById('btn-redo');
+    if (btnUndo) btnUndo.disabled = undoStack.length === 0;
+    if (btnRedo) btnRedo.disabled = redoStack.length === 0;
+}
+
+// Bind Undo/Redo to Buttons
+const btnUndo = document.getElementById('btn-undo');
+if (btnUndo) btnUndo.addEventListener('click', undo);
+const btnRedo = document.getElementById('btn-redo');
+if (btnRedo) btnRedo.addEventListener('click', redo);
+
+// Keyboard Shortcuts
+document.addEventListener('keydown', (e) => {
+    // Check if user is typing inside an input field (we don't want to hijack standard text undo)
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    
+    if (e.ctrlKey && e.key === 'z') {
+        e.preventDefault();
+        undo();
+    }
+    if (e.ctrlKey && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
+        e.preventDefault();
+        redo();
+    }
+});
+
+// --- 2. Theme Toggle ---
+let isLightMode = false;
+const btnThemeToggle = document.getElementById('btn-theme-toggle');
+
+if (btnThemeToggle) {
+    btnThemeToggle.addEventListener('click', () => {
+        isLightMode = !isLightMode;
+        if (isLightMode) {
+            document.body.setAttribute('data-theme', 'light');
+            btnThemeToggle.innerHTML = '<i class="fa-solid fa-sun"></i>';
+        } else {
+            document.body.removeAttribute('data-theme');
+            btnThemeToggle.innerHTML = '<i class="fa-solid fa-moon"></i>';
+        }
+        applyThemeToCharts();
+    });
+}
+
+function applyThemeToCharts() {
+    const gridColor = isLightMode ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.05)';
+    const tickColor = isLightMode ? '#475569' : '#94a3b8';
+    const legendColor = isLightMode ? '#0f172a' : '#f8fafc';
+
+    [chartVersines, chartSlews].forEach(chart => {
+        if (!chart) return;
+        if (chart.options.scales.x) {
+            chart.options.scales.x.grid.color = gridColor;
+            chart.options.scales.x.ticks.color = tickColor;
+        }
+        if (chart.options.scales.y) {
+            chart.options.scales.y.grid.color = gridColor;
+            chart.options.scales.y.ticks.color = tickColor;
+        }
+        if (chart.options.plugins.legend) {
+            chart.options.plugins.legend.labels.color = legendColor;
+        }
+        chart.update();
+    });
+    if (typeof updateLayoutChart === 'function') updateLayoutChart();
+}
+

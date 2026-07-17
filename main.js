@@ -227,7 +227,17 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
                 right: { style: 'thin' }
             };
         });
-        headerRow.height = 22;
+        headerRow.height = 22;        // Determine global curve direction to prevent arrow flipping on local negative versines
+        let tampingIsRH = true;
+        if (data.curveDirMode === 'LH') {
+            tampingIsRH = false;
+        } else if (data.curveDirMode === 'AUTO' || !data.curveDirMode) {
+            const sumExg = data.rows.reduce((s, r) => s + (r.exg === '' || r.exg === undefined ? 0 : Number(r.exg)), 0);
+            tampingIsRH = sumExg >= 0;
+        } else if (data.curveDirMode === 'RH') {
+            tampingIsRH = true;
+        }
+
         
         // Add data rows
         data.rows.forEach((row, idx) => {
@@ -235,9 +245,7 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
             const absSR = Math.abs(slewR);
             let slewText = '0';
             if (absSR > 0) {
-                const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
-                const isRH = (exgNum >= 0);
-                const dir = slewR < 0 ? (isRH ? "R" : "L") : (isRH ? "L" : "R");
+                const dir = slewR < 0 ? (tampingIsRH ? "R" : "L") : (tampingIsRH ? "L" : "R");
                 if (dir === 'L') {
                     slewText = '\u25C4 ' + absSR;
                 } else {
@@ -447,7 +455,17 @@ ipcMain.handle('write-excel-data', async (event, filePath, data, curveDirMode, c
                 left: { style: 'thin', color: { argb: 'FFD0D0D0' } },
                 right: { style: 'thin', color: { argb: 'FFD0D0D0' } }
             };
-        });
+        });        // Determine global curve direction
+        let globalIsRH = true;
+        if (curveDirMode === 'LH') {
+            globalIsRH = false;
+        } else if (curveDirMode === 'AUTO' || !curveDirMode) {
+            const sumExg = data.reduce((s, r) => s + (r.exg === '' || r.exg === undefined ? 0 : Number(r.exg)), 0);
+            globalIsRH = sumExg >= 0;
+        } else if (curveDirMode === 'RH') {
+            globalIsRH = true;
+        }
+
         
         // Populate data rows
         data.forEach((row, idx) => {
@@ -504,13 +522,9 @@ ipcMain.handle('write-excel-data', async (event, filePath, data, curveDirMode, c
 
             // Apply direction arrows to slew cells via numFmt string literals
             // numFmt format: "prefix "0" suffix" shows prefix/suffix around the number
-            const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
-            let isRH = (exgNum >= 0);
-            if (curveDirMode === 'LH') isRH = (exgNum < 0);
-
             const getSlewFmt = (slewVal) => {
                 if (slewVal === '' || slewVal === undefined || Math.abs(slewVal) < 0.5) return '0';
-                const dir = slewVal < 0 ? (isRH ? 'R' : 'L') : (isRH ? 'L' : 'R');
+                const dir = slewVal < 0 ? (globalIsRH ? 'R' : 'L') : (globalIsRH ? 'L' : 'R');
                 return dir === 'L' ? '"\u25C4 "0' : '0" \u25BA"';
             };
 
@@ -649,13 +663,9 @@ ipcMain.handle('download-template', async (event) => {
 
             // Apply direction arrows to slew cells via numFmt string literals
             // numFmt format: "prefix "0" suffix" shows prefix/suffix around the number
-            const exgNum = row.exg === '' || row.exg === undefined ? 0 : Number(row.exg);
-            let isRH = (exgNum >= 0);
-            if (curveDirMode === 'LH') isRH = (exgNum < 0);
-
             const getSlewFmt = (slewVal) => {
                 if (slewVal === '' || slewVal === undefined || Math.abs(slewVal) < 0.5) return '0';
-                const dir = slewVal < 0 ? (isRH ? 'R' : 'L') : (isRH ? 'L' : 'R');
+                const dir = slewVal < 0 ? (globalIsRH ? 'R' : 'L') : (globalIsRH ? 'L' : 'R');
                 return dir === 'L' ? '"\u25C4 "0' : '0" \u25BA"';
             };
 

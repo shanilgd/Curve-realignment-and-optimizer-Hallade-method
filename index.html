@@ -34,7 +34,7 @@
             <div class="header-main">
                 <h1>
                     <i class="fa-solid fa-road" style="color: #3b82f6;"></i> Curve Realignment Tool
-                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.3.0</span>
+                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.4.2</span>
                 </h1>
                 <p class="subtitle">High-Speed Railway Curve Realignment and Slew Optimizer</p>
             </div>
@@ -50,6 +50,8 @@
                       <button id="btn-export-excel" class="btn secondary" disabled>
                           <i class="fa-solid fa-download" style="color: #60a5fa;"></i> Export Excel
                       </button>
+                      <button id="btn-undo" class="btn secondary" title="Undo (Ctrl+Z)" disabled><i class="fa-solid fa-rotate-left"></i></button>
+                      <button id="btn-redo" class="btn secondary" title="Redo (Ctrl+Y)" disabled><i class="fa-solid fa-rotate-right"></i></button>
                       <button id="btn-clear" class="btn danger">
                           <i class="fa-solid fa-trash-can"></i> Clear
                       </button>
@@ -57,6 +59,7 @@
 
                   <!-- Meta Buttons -->
                   <div class="header-actions">
+                      <button id="btn-theme-toggle" class="btn-modern btn-secondary" title="Toggle Light/Dark Theme" style="margin-right: 8px;"><i class="fa-solid fa-moon"></i></button>
                       <button id="btn-check-updates" class="btn-modern btn-update" title="Check for Updates">
                           <i class="fa-solid fa-cloud-arrow-down"></i> Updates
                       </button>
@@ -120,7 +123,7 @@
                               <select id="opt-mode" >
                                   <option value="l1">Perfect Trapezoid (L1 Norm)</option>
                                   <option value="l2" selected>Gentle Slew (L2 Norm)</option>
-                                  <option value="hard">Hard Constrained Circular</option>
+                                  <option value="hard">Design Mode</option>
                               </select>
                           </div>
                           
@@ -178,7 +181,7 @@
                             <div class="stat-value" id="stat-total-stns">0</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-label" title="Sum of Absolute Versine Differences (First Difference)">Total Variation</div>
+                            <div class="stat-label" title="Sum of all absolute slews (Total work required)">TOTAL SLEW EFFORT</div>
                             <div class="stat-value" id="stat-smoothness">0</div>
                         </div>
                     </div>
@@ -381,7 +384,7 @@
                 <p><strong>Max Gradient:</strong> Limits the maximum change in versine between adjacent stations, effectively capping the rate of change of curvature.</p>
 
                 <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">4. Advanced Geometry Control</h3>
-                <p><strong>Hard Constrained Circular:</strong> Check this box to define up to 5 distinct circular compounds. Specify a station range and a target versine for each, and the optimizer will lock those sections to the exact specified radius.</p>
+                <p><strong>Design Mode:</strong> Select this mode to define up to 5 distinct circular compounds. Specify a station range and a target versine for each, and the optimizer will lock those sections to the exact specified radius.</p>
                 <p><strong>Lock Proposed Versine (Straight Locks):</strong> Inside the Data Table, you can manually type a number into the "Proposed Versine" column (e.g. typing 0 to force a straight track). The algorithm treats these as "mathematical walls" and will route the surrounding curve perfectly through your forced points.</p>
 
                 <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">5. Analysis & Outputs</h3>
@@ -396,9 +399,15 @@
         <div class="modal-modern" style="max-width: 600px; text-align: left;">
             <span class="close-modal" id="close-changelog">&times;</span>
             <h2><i class="fa-solid fa-clock-rotate-left"></i> Version History</h2>
-                <p><strong>v1.3.0</strong> - Feature: Integrated Physical Curve Direction (RH/LH) selector for automatic slew direction handling on complex reverse curves. Added real-time auto-flipping to the Curve Layout visualizer based on direction settings. Added custom Curve Number/Name field that exports directly to Excel. Enabled high-precision background calculations in Excel outputs while retaining clean rounded visual formatting. Synced Tamping Machine Data table for live updates.</p>
-            <div id="changelog-list" class="changelog-item" style="max-height: 400px; overflow-y: auto; text-align: left; margin-top: 20px; line-height: 1.6;">
-                <p><strong>v1.1.7</strong> - Feature: Fixed UI truncation bugs on Slew Optimizer panel, addressed Clear button unresponsiveness on layouts, and introduced prominent visual warnings for Left/Right physical slew sign conventions.</p>
+                <div id="changelog-list" class="changelog-item" style="max-height: 400px; overflow-y: auto; text-align: left; margin-top: 20px; line-height: 1.6;">
+                <p><strong>v1.4.2</strong> - Feature: Added a complete Undo/Redo history system for the main calculation table, allowing safe experimentation with curve designs. Introduced a gorgeous, high-contrast Light/Dark Mode toggle to improve visibility for field users in bright sunlight. Enhanced various UI elements including tooltip legibility and interactive chart grid visibility.</p>
+                <p><strong>v1.4.1</strong> - Hotfix: Resolved a critical issue in Excel exports where Slew Arrows flipped incorrectly on reverse curves. The export engine now natively computes the global physical curve direction matching the UI. Overhauled the top panel UI to replace the abstract Total Variation metric with 'TOTAL SLEW EFFORT' (Total Track Shift in mm) for better relevance to tamping labor. Fixed UI rendering issues with the Slew Tooltip pointer events and restored the scrollable bounds of the Changelog modal.</p>
+                <p><strong>v1.4.0</strong> - Enhancement: Renamed "Hard Constrained Circular" to "Design Mode". Overhauled the optimization weighting for Design Mode to use Gentle Tracking (L2), ensuring beautifully smooth, parabolic entry and exit transitions that tie perfectly into mathematically precise circular geometry. Fix: Resolved an invisible UI overlap bug that prevented clicking on alignment tabs. Fix: Rewrote the Curve Layout zooming and panning renderer in true screen-space coordinates, completely eliminating UI freezing and lock-ups when zooming deeply into track data.</p>
+            <p><strong>v1.3.3</strong> - Fix: Resolved a regression in Tamping Data where interpolated stations would exhibit artificial "wiggles" or opposite-direction slews. The interpolation engine now feeds directly from the absolute continuous physical geometry without intermediate coordinate snapping.</p>
+            <p><strong>v1.3.2</strong> - Fix: Restored the Physical Curve Direction selector to properly toggle and mirror the Left/Right labels for manually specified LH curves.</p>
+            <p><strong>v1.3.1</strong> - Fix: Aligned Left/Right slew arrow logic to perfectly match physical coordinate mathematics across the main calculation table, curve layout diagram, and tamping export view. Enhanced Max Slew station finder with scrollable window and close button.</p>
+            <p><strong>v1.3.0</strong> - Feature: Integrated Physical Curve Direction (RH/LH) selector for automatic slew direction handling on complex reverse curves. Added real-time auto-flipping to the Curve Layout visualizer based on direction settings. Added custom Curve Number/Name field that exports directly to Excel. Enabled high-precision background calculations in Excel outputs while retaining clean rounded visual formatting. Synced Tamping Machine Data table for live updates.</p>
+            <p><strong>v1.1.7</strong> - Feature: Fixed UI truncation bugs on Slew Optimizer panel, addressed Clear button unresponsiveness on layouts, and introduced prominent visual warnings for Left/Right physical slew sign conventions.</p>
                 <p><strong>v1.1.6</strong> - Feature: Improved Slew Optimizer UI layout with dynamic scroll bars, fixed Curve Layout diagram tooltip offset rendering bug, and updated layout visualization styling.</p>
                 <p><strong>v1.1.5</strong> - Feature: Replaced mathematical coordinate offset with geometric projection on chord for curve layout visualization, correcting distortion issues with X-axis compression.</p>
                 <p><strong>v1.1.4</strong> - Feature: Upgraded Curve Layout visual renderer to properly interpret physical slew direction using PCHIP interpolation to eliminate jagged artificial kinks in S-curves.</p>
@@ -422,8 +431,8 @@
             <h2><i class="fa-solid fa-star"></i> Credits</h2>
             <div style="margin: 20px 0; line-height: 1.6;">
                 <p><strong>Railway Curve Realignment Tool</strong></p>
-                <p>Version <span id="credits-version">1.3.0</span></p>
-                <p style="margin-top: 10px;">Built by <strong>SHANIL G D (SSE PWAY)</strong></p>
+                <p>Version <span id="credits-version">1.4.1</span></p>
+                <p style="margin-top: 10px;">Built by <strong>SHANIL G D (SSE PWAY)</strong> with Antigravity AI</p>
             </div>
         </div>
     </div>
