@@ -162,6 +162,8 @@ body {
     gap: 15px;
     min-height: 0;
     min-width: 0;
+    height: 100%;
+    overflow: hidden; /* Contains children bounds so scrollbars appear inside cards */
 }
 
 /* Cards */
@@ -378,6 +380,7 @@ body {
 .main-content-tab.active {
     display: flex;
     flex-direction: column;
+    padding-bottom: 20px; /* Prevent taskbar clipping at the parent container level */
 }
 
 /* Data Table Grid & Horizontal Scroll */
@@ -410,6 +413,14 @@ thead {
     border-bottom: 2px solid var(--card-border);
 }
 
+tfoot {
+    position: sticky;
+    bottom: -1px; /* Fix subpixel rendering gap under sticky row */
+    z-index: 10;
+    background: #1e293b;
+    box-shadow: 0 1px 0 #1e293b; /* Fills in any remaining subpixel hairline gap */
+}
+
 th {
     padding: 12px 16px;
     font-weight: 600;
@@ -432,16 +443,16 @@ td {
     vertical-align: middle;
 }
 
-/* Define explicit column widths */
-th:nth-child(1), td:nth-child(1) { width: 100px; }
-th:nth-child(2), td:nth-child(2) { width: 140px; }
-th:nth-child(3), td:nth-child(3) { width: 140px; }
-th:nth-child(4), td:nth-child(4) { width: 110px; }
-th:nth-child(5), td:nth-child(5) { width: 110px; }
-th:nth-child(6), td:nth-child(6) { width: 110px; }
-th:nth-child(7), td:nth-child(7) { width: 110px; }
-th:nth-child(8), td:nth-child(8) { width: 120px; }
-th:nth-child(9), td:nth-child(9) { width: 130px; }
+/* Define explicit column widths for curve table */
+#curve-table th:nth-child(1), #curve-table td:nth-child(1) { width: 100px; }
+#curve-table th:nth-child(2), #curve-table td:nth-child(2) { width: 140px; }
+#curve-table th:nth-child(3), #curve-table td:nth-child(3) { width: 140px; }
+#curve-table th:nth-child(4), #curve-table td:nth-child(4) { width: 110px; }
+#curve-table th:nth-child(5), #curve-table td:nth-child(5) { width: 110px; }
+#curve-table th:nth-child(6), #curve-table td:nth-child(6) { width: 110px; }
+#curve-table th:nth-child(7), #curve-table td:nth-child(7) { width: 110px; }
+#curve-table th:nth-child(8), #curve-table td:nth-child(8) { width: 120px; }
+#curve-table th:nth-child(9), #curve-table td:nth-child(9) { width: 130px; }
 
 td input {
     background: var(--input-bg);
@@ -489,7 +500,7 @@ td:nth-child(9), th:nth-child(9) {
 /* Charts Grid */
 .charts-grid {
     display: grid;
-    grid-template-rows: 1fr 1fr;
+    grid-template-rows: 1fr 1fr 1fr;
     gap: 20px;
     height: 100%;
 }
@@ -578,7 +589,7 @@ td:nth-child(9), th:nth-child(9) {
 }
 
 .calc-tooltip h4 {
-    margin: 0 0 8px 0;
+    margin: 0 0 4px 0;
     font-size: 0.95rem;
     color: #60a5fa;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
@@ -587,13 +598,13 @@ td:nth-child(9), th:nth-child(9) {
 
 .calc-tooltip .formula {
     color: var(--text-muted);
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     font-style: italic;
 }
 
 .calc-tooltip .calculation {
     color: var(--text-main);
-    margin-bottom: 6px;
+    margin-bottom: 2px;
     font-family: monospace;
     font-size: 0.9rem;
 }
@@ -1489,4 +1500,37 @@ body {
 
 [data-theme="light"] .slew-tooltip .station-val.negative {
     color: #dc2626 !important;
+}
+
+
+/* Compact layout for Kinematics Table */
+#kinematics-table {
+    min-width: 1050px;
+    table-layout: auto !important;
+}
+
+#kinematics-table th, 
+#kinematics-table td {
+    padding: 5px 6px !important;
+    font-size: 0.81rem !important;
+    white-space: nowrap !important;
+}
+
+#kinematics-table th:nth-child(13), 
+#kinematics-table td:nth-child(13) {
+    min-width: 140px;
+    text-align: center;
+}
+
+.calc-tooltip { max-width: 320px; white-space: normal; line-height: 1.15; }
+.calc-tooltip .calculation { white-space: pre-wrap; line-height: 1.2; }
+
+.single-chart-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+.single-chart-card .chart-body {
+    flex: 1;
+    min-height: 0;
 }

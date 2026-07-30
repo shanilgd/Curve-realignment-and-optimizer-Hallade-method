@@ -210,8 +210,9 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
             { header: 'Station No.', key: 'stn', width: 14 },
             { header: 'Existing Versine (mm)', key: 'exg', width: 22 },
             { header: 'Proposed Versine (mm)', key: 'pro', width: 22 },
+            { header: 'Slew (mm)', key: 'slew', width: 16 },
             { header: 'Tamping Versine (mm)', key: 'tamping', width: 22 },
-            { header: 'Slew (mm)', key: 'slew', width: 16 }
+            { header: 'SE (mm)', key: 'se', width: 16 }
         ];
         
         // Style header row
@@ -257,8 +258,9 @@ ipcMain.handle('export-tamping-excel', async (event, data) => {
                 stn: row.stn,
                 exg: row.exg === '' ? '' : Number(row.exg),
                 pro: row.pro === '' ? '' : Number(row.pro),
+                slew: slewText,
                 tamping: row.tamping === '' ? '' : Number(row.tamping),
-                slew: slewText
+                se: row.se === '' ? '' : (row.se !== undefined && row.se !== '-' ? Number(row.se) : '-')
             });
             
             // Center align all cells
@@ -685,3 +687,78 @@ ipcMain.handle('download-template', async (event) => {
 });
 
 
+
+// IPC Handler to export kinematics data as styled Excel using ExcelJS
+ipcMain.handle('export-kinematics-excel', async (event, data) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export Kinematics Data',
+        defaultPath: 'Kinematics_Data.xlsx',
+        filters: [{ name: 'Excel Files', extensions: ['xlsx'] }]
+    });
+    
+    if (canceled || !filePath) {
+        return { success: false, canceled: true };
+    }
+    
+    try {
+        const workbook = new ExcelJS.Workbook();
+        const ws = workbook.addWorksheet('Kinematics Data');
+        
+        ws.columns = [
+            { header: 'Station', key: 'stn', width: 12 },
+            { header: 'Versine (mm)', key: 'versine', width: 15 },
+            { header: 'Radius (m)', key: 'radius', width: 15 },
+            { header: 'Eq. Cant Vmax (mm)', key: 'eqVmax', width: 22 },
+            { header: 'Eq. Cant Vslow (mm)', key: 'eqVslow', width: 23 },
+            { header: 'Proposed Cant (mm)', key: 'proposedCant', width: 23 },
+            { header: 'Cant Def. (mm)', key: 'cantDef', width: 18 },
+            { header: 'Cant Exc. (mm)', key: 'cantExc', width: 18 },
+            { header: 'Cant Gradient', key: 'cantGrad', width: 18 },
+            { header: 'RCa (mm/s)', key: 'rca', width: 15 },
+            { header: 'RCd (mm/s)', key: 'rcd', width: 15 },
+            { header: 'Safe Speed (Kmph)', key: 'safeSpeed', width: 22 },
+            { header: 'Status', key: 'status', width: 18 }
+        ];
+        
+        const headerRow = ws.getRow(1);
+        headerRow.eachCell((cell) => {
+            cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = {
+                top: { style: 'thin' }, bottom: { style: 'thin' },
+                left: { style: 'thin' }, right: { style: 'thin' }
+            };
+        });
+        headerRow.height = 30;
+        
+        data.forEach((row) => {
+            const addedRow = ws.addRow(row);
+            addedRow.eachCell((cell) => {
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = {
+                    top: { style: 'thin', color: { argb: 'FFD4D4D4' } },
+                    bottom: { style: 'thin', color: { argb: 'FFD4D4D4' } },
+                    left: { style: 'thin', color: { argb: 'FFD4D4D4' } },
+                    right: { style: 'thin', color: { argb: 'FFD4D4D4' } }
+                };
+            });
+            
+            // Color status column
+            const statusCell = addedRow.getCell('status');
+            if (row.status === 'OK') {
+                statusCell.font = { color: { argb: 'FF15803D' }, bold: true };
+            } else if (row.status === 'Speed Restricted') {
+                statusCell.font = { color: { argb: 'FFB45309' }, bold: true };
+            } else {
+                statusCell.font = { color: { argb: 'FFB91C1C' }, bold: true };
+            }
+        });
+        
+        await workbook.xlsx.writeFile(filePath);
+        return { success: true };
+    } catch (e) {
+        console.error("Export Kinematics error:", e);
+        return { success: false, error: e.message };
+    }
+});

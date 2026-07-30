@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=180">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="xlsx.full.min.js"></script>
     <script src="chart.js"></script>
@@ -34,7 +34,7 @@
             <div class="header-main">
                 <h1>
                     <i class="fa-solid fa-road" style="color: #3b82f6;"></i> Curve Realignment Tool
-                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.4.2</span>
+                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.5.0</span>
                 </h1>
                 <p class="subtitle">High-Speed Railway Curve Realignment and Slew Optimizer</p>
             </div>
@@ -189,9 +189,12 @@
 
                 <div class="main-tabs">
                     <button id="tab-table" class="main-tab-btn active"><i class="fa-solid fa-list-check"></i> Alignment Data Grid</button>
-                    <button id="tab-charts" class="main-tab-btn"><i class="fa-solid fa-chart-line"></i> Graphical Profiles</button>
-                    <button id="tab-layout" class="main-tab-btn"><i class="fa-solid fa-map-location-dot"></i> Curve Layout</button>
+                    <button id="tab-kinematics" class="main-tab-btn"><i class="fa-solid fa-gauge-high"></i> Kinematics & Cant</button>
                     <button id="tab-tamping" class="main-tab-btn"><i class="fa-solid fa-train-tram"></i> Tamping Machine Data</button>
+                    <button id="tab-chart-versine" class="main-tab-btn"><i class="fa-solid fa-signature"></i> Versine Diagram</button>
+                    <button id="tab-chart-se" class="main-tab-btn"><i class="fa-solid fa-train"></i> Super Elevation Diagram</button>
+                    <button id="tab-chart-slew" class="main-tab-btn"><i class="fa-solid fa-arrows-left-right"></i> Slew Diagram</button>
+                    <button id="tab-layout" class="main-tab-btn"><i class="fa-solid fa-map-location-dot"></i> Curve Layout</button>
                 </div>
 
                 <!-- Table Content -->
@@ -223,11 +226,16 @@
                                     </tr>
                                 </tbody>
                                   <tfoot id="table-foot" class="hidden">
-                                      <tr style="background: rgba(255, 255, 255, 0.05); border-top: 2px solid var(--card-border); font-weight: 700;">
-                                          <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase;">TOTAL:</td>
-                                          <td id="total-exg" style="text-align: center; color: #60a5fa; font-size: 1rem;">0</td>
-                                          <td id="total-pro" style="text-align: center; color: #10b981; font-size: 1rem;">0</td>
-                                          <td colspan="8"></td>
+                                      <tr style="border-top: 2px solid #3b82f6; font-weight: 700; box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.3);">
+                                          <td style="text-align: center; color: #94a3b8; font-size: 0.8rem; text-transform: uppercase;">FINAL CHECK:</td>
+                                          <td id="total-exg" style="text-align: center; color: #60a5fa; font-size: 0.95rem;">0</td>
+                                          <td id="total-pro" style="text-align: center; color: #10b981; font-size: 0.95rem;">0</td>
+                                          <td colspan="3"></td>
+                                          <td id="final-first-sum" style="text-align: center; font-size: 0.95rem; color: #f87171;">0</td>
+                                          <td id="final-second-sum" style="text-align: center; font-size: 0.95rem; color: #facc15;">0</td>
+                                          <td id="final-raw-slew" style="text-align: center; font-size: 0.95rem; color: #e879f9;">0</td>
+                                          <td id="final-linear-corr" style="text-align: center; font-size: 0.95rem; color: #2dd4bf;">0</td>
+                                          <td id="final-corr-slew" style="text-align: center; font-size: 0.95rem; color: #a78bfa;">0</td>
                                       </tr>
                                   </tfoot>
                             </table>
@@ -235,24 +243,38 @@
                     </div>
                 </div>
 
-                <!-- Charts Content -->
-                <div id="content-charts" class="main-content-tab">
-                    <div class="charts-grid">
-                        <div class="card chart-card">
-                            <div class="card-header">
-                                <h3><i class="fa-solid fa-signature"></i> Versine Profile (Existing vs. Proposed)</h3>
-                            </div>
-                            <div class="card-body chart-body">
-                                <canvas id="chart-versines"></canvas>
-                            </div>
+                <!-- Versine Chart Tab -->
+                <div id="content-chart-versine" class="main-content-tab" style="display: none;">
+                    <div class="card chart-card single-chart-card">
+                        <div class="card-header">
+                            <h3><i class="fa-solid fa-signature"></i> Versine Profile (Existing vs. Proposed)</h3>
                         </div>
-                        <div class="card chart-card">
-                            <div class="card-header">
-                                <h3><i class="fa-solid fa-arrows-left-right"></i> Slew Profile (Corrected Shift)</h3>
-                            </div>
-                            <div class="card-body chart-body">
-                                <canvas id="chart-slews"></canvas>
-                            </div>
+                        <div class="card-body chart-body">
+                            <canvas id="chart-versines"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SE Chart Tab -->
+                <div id="content-chart-se" class="main-content-tab" style="display: none;">
+                    <div class="card chart-card single-chart-card">
+                        <div class="card-header">
+                            <h3><i class="fa-solid fa-train"></i> Superelevation (Cant) Profile</h3>
+                        </div>
+                        <div class="card-body chart-body">
+                            <canvas id="chart-se"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Slew Chart Tab -->
+                <div id="content-chart-slew" class="main-content-tab" style="display: none;">
+                    <div class="card chart-card single-chart-card">
+                        <div class="card-header">
+                            <h3><i class="fa-solid fa-arrows-left-right"></i> Slew Profile (Corrected Shift)</h3>
+                        </div>
+                        <div class="card-body chart-body">
+                            <canvas id="chart-slews"></canvas>
                         </div>
                     </div>
                 </div>
@@ -290,6 +312,104 @@
                         </div>
                     </div>
                 </div>
+                <!-- Kinematics & Cant Content -->
+                <div id="content-kinematics" class="main-content-tab">
+                    <div class="card data-grid-card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px;">
+                            <h3 style="margin: 0;"><i class="fa-solid fa-gauge-high" style="color: #ef4444; margin-right: 8px;"></i> Kinematics & Cant Analytics</h3>
+                            <button class="btn btn-primary btn-sm" id="btn-export-kinematics" style="padding: 4px 10px; font-size: 0.8rem;"><i class="fa-solid fa-file-excel"></i> Export Excel</button>
+                        </div>
+                        <div class="card-body" style="padding: 15px 20px; background: rgba(15, 23, 42, 0.4); border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
+                            <div style="display: flex; flex-wrap: wrap; gap: 15px; font-size: 0.85rem; color: #cbd5e1; align-items: flex-end;">
+                                <div style="display: none; flex-direction: column; gap: 4px;">
+                                    <label>Chord Length (m)</label>
+                                    <input type="number" id="k-chord" value="20" style="width: 80px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                </div>
+                                <div style="display: none; flex-direction: column; gap: 4px;">
+                                    <label>Dynamic Gauge (mm)</label>
+                                    <input type="number" id="k-gauge" value="1750" style="width: 80px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;" disabled>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Max Speed (kmph)</label>
+                                    <input type="number" id="k-vmax" value="110" style="width: 80px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Slowest Speed (kmph)</label>
+                                    <input type="number" id="k-vslow" value="60" style="width: 80px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Max Cant</label>
+                                    <select id="k-max-ca" style="background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                        <option value="140">140 mm</option>
+                                        <option value="165" selected>165 mm</option>
+                                        <option value="185">185 mm</option>
+                                    </select>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Max Cd</label>
+                                    <select id="k-max-cd" style="background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                        <option value="75" selected>75 mm</option>
+                                        <option value="100">100 mm</option>
+                                        <option value="115">115 mm</option>
+                                        <option value="150">150 mm</option>
+                                    </select>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Max Cant Exc. (mm)</label>
+                                    <input type="number" id="k-max-ce" value="75" style="width: 80px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Cant Gradient Limit</label>
+                                    <select id="k-cant-grad" style="background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                        <option value="360">1 in 360</option>
+                                        <option value="720" selected>1 in 720</option>
+                                    </select>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <label>Rca / Rcd Limit (mm/s)</label>
+                                    <select id="k-rca-rcd" style="background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 4px 8px; border-radius: 4px;">
+                                        <option value="35">35</option>
+                                        <option value="50">50</option>
+                                        <option value="55" selected>55</option>
+                                        <option value="60">60</option>
+                                    </select>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px; padding-bottom: 2px;">
+                                    <button class="btn btn-primary btn-sm" id="btn-redesign-cant" style="padding: 4px 12px; font-size: 0.85rem; height: 30px;"><i class="fa-solid fa-rotate-right"></i> Redesign</button>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px; padding-bottom: 2px;">
+                                    <button class="btn btn-sm" id="btn-reset-cant-overrides" style="padding: 4px 12px; font-size: 0.78rem; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.4); color: #fbbf24; border-radius: 6px; cursor: pointer; display: none;" title="Clear all manual cant adjustments and restore auto-designed values">
+                                        <i class="fa-solid fa-rotate-left"></i> Reset Manual
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid-container" style="max-height: 500px; overflow-y: auto;">
+                            <table id="kinematics-table" class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Stn</th>
+                                        <th>Versine<br>(mm)</th>
+                                        <th>Radius<br>(m)</th>
+                                        <th>Eq. Cant<br>V_max (mm)</th>
+                                        <th>Eq. Cant<br>V_slow (mm)</th>
+                                        <th>Proposed<br>Cant (Ca)</th>
+                                        <th>Cant Def.<br>(Cd)</th>
+                                        <th>Cant Exc.<br>(Ce)</th>
+                                        <th>Cant<br>Gradient</th>
+                                        <th>Rca<br>(mm/s)</th>
+                                        <th>Rcd<br>(mm/s)</th>
+                                        <th>Safe<br>Speed</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- Kinematics rows go here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
                 <!-- Tamping Machine Data -->
                 <div id="content-tamping" class="main-content-tab">
                     <div class="card data-grid-card">
@@ -308,8 +428,9 @@
                                         <th>Station No.</th>
                                         <th>Existing Versine (mm)</th>
                                         <th>Proposed Versine (mm)</th>
-                                        <th>Tamping Versine (mm)</th>
                                         <th>Slew (mm)</th>
+                                        <th>Tamping Versine (mm)</th>
+                                        <th>SE (mm)</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -400,7 +521,7 @@
             <span class="close-modal" id="close-changelog">&times;</span>
             <h2><i class="fa-solid fa-clock-rotate-left"></i> Version History</h2>
                 <div id="changelog-list" class="changelog-item" style="max-height: 400px; overflow-y: auto; text-align: left; margin-top: 20px; line-height: 1.6;">
-                <p><strong>v1.4.2</strong> - Feature: Added a complete Undo/Redo history system for the main calculation table, allowing safe experimentation with curve designs. Introduced a gorgeous, high-contrast Light/Dark Mode toggle to improve visibility for field users in bright sunlight. Enhanced various UI elements including tooltip legibility and interactive chart grid visibility.</p>
+                <p><strong>v1.5.0</strong> - Feature: Added a complete Undo/Redo history system for the main calculation table, allowing safe experimentation with curve designs. Introduced a gorgeous, high-contrast Light/Dark Mode toggle to improve visibility for field users in bright sunlight. Enhanced various UI elements including tooltip legibility and interactive chart grid visibility.</p>
                 <p><strong>v1.4.1</strong> - Hotfix: Resolved a critical issue in Excel exports where Slew Arrows flipped incorrectly on reverse curves. The export engine now natively computes the global physical curve direction matching the UI. Overhauled the top panel UI to replace the abstract Total Variation metric with 'TOTAL SLEW EFFORT' (Total Track Shift in mm) for better relevance to tamping labor. Fixed UI rendering issues with the Slew Tooltip pointer events and restored the scrollable bounds of the Changelog modal.</p>
                 <p><strong>v1.4.0</strong> - Enhancement: Renamed "Hard Constrained Circular" to "Design Mode". Overhauled the optimization weighting for Design Mode to use Gentle Tracking (L2), ensuring beautifully smooth, parabolic entry and exit transitions that tie perfectly into mathematically precise circular geometry. Fix: Resolved an invisible UI overlap bug that prevented clicking on alignment tabs. Fix: Rewrote the Curve Layout zooming and panning renderer in true screen-space coordinates, completely eliminating UI freezing and lock-ups when zooming deeply into track data.</p>
             <p><strong>v1.3.3</strong> - Fix: Resolved a regression in Tamping Data where interpolated stations would exhibit artificial "wiggles" or opposite-direction slews. The interpolation engine now feeds directly from the absolute continuous physical geometry without intermediate coordinate snapping.</p>
@@ -431,7 +552,7 @@
             <h2><i class="fa-solid fa-star"></i> Credits</h2>
             <div style="margin: 20px 0; line-height: 1.6;">
                 <p><strong>Railway Curve Realignment Tool</strong></p>
-                <p>Version <span id="credits-version">1.4.1</span></p>
+                <p>Version <span id="credits-version">1.5.0</span></p>
                 <p style="margin-top: 10px;">Built by <strong>SHANIL G D (SSE PWAY)</strong> with Antigravity AI</p>
             </div>
         </div>
@@ -441,7 +562,7 @@
     <!-- Global Toast Notification -->
     <div id="global-toast" class="global-toast"></div>
 
-    <script src="script.js"></script>
+    <script src="script.js?v=180"></script>
 
 </body>
 </html>

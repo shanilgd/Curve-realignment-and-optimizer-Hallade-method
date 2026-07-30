@@ -24,16 +24,66 @@ let tampingData = [];
 // Chart instances
 let chartVersines = null;
 let chartSlews = null;
+let chartSE = null;
 
 // DOM Elements
 const tabTable = document.getElementById('tab-table');
-const tabCharts = document.getElementById('tab-charts');
+const tabChartVersine = document.getElementById('tab-chart-versine');
+const tabChartSE = document.getElementById('tab-chart-se');
+const tabChartSlew = document.getElementById('tab-chart-slew');
 const tabLayout = document.getElementById('tab-layout');
 const tabTamping = document.getElementById('tab-tamping');
 const contentTable = document.getElementById('content-table');
-const contentCharts = document.getElementById('content-charts');
+const contentChartVersine = document.getElementById('content-chart-versine');
+const contentChartSE = document.getElementById('content-chart-se');
+const contentChartSlew = document.getElementById('content-chart-slew');
 const contentLayout = document.getElementById('content-layout');
+
+// Unified Tab Manager
+function switchTab(activeBtnId, activeContentId) {
+    // Hide all contents and deactivate all buttons
+    document.querySelectorAll('.main-tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.main-content-tab').forEach(c => {
+        c.style.display = 'none';
+        c.classList.remove('active');
+    });
+    
+    // Activate requested tab
+    const btn = document.getElementById(activeBtnId);
+    const content = document.getElementById(activeContentId);
+    if (btn) btn.classList.add('active');
+    if (content) {
+        content.style.display = 'block';
+        content.classList.add('active');
+    }
+    
+    // Trigger chart resizes if applicable
+    if (activeContentId === 'content-chart-versine' && chartVersines) chartVersines.resize();
+    if (activeContentId === 'content-chart-se' && chartSE) chartSE.resize();
+    if (activeContentId === 'content-chart-slew' && chartSlews) chartSlews.resize();
+    
+    // Lazy render tables
+    if (activeContentId === 'content-kinematics' && typeof renderKinematics === 'function') renderKinematics();
+    if (activeContentId === 'content-tamping' && typeof generateTampingData === 'function') generateTampingData();
+    if (activeContentId === 'content-layout' && typeof resetLayoutView === 'function') resetLayoutView();
+}
+
+if (tabTable) tabTable.addEventListener('click', () => switchTab('tab-table', 'content-table'));
+if (tabChartVersine) tabChartVersine.addEventListener('click', () => switchTab('tab-chart-versine', 'content-chart-versine'));
+if (tabChartSE) tabChartSE.addEventListener('click', () => switchTab('tab-chart-se', 'content-chart-se'));
+if (tabChartSlew) tabChartSlew.addEventListener('click', () => switchTab('tab-chart-slew', 'content-chart-slew'));
+if (tabLayout) tabLayout.addEventListener('click', () => switchTab('tab-layout', 'content-layout'));
+const tTamping = document.getElementById('tab-tamping');
+if (tTamping) tTamping.addEventListener('click', () => switchTab('tab-tamping', 'content-tamping'));
+const tKinematics = document.getElementById('tab-kinematics');
+if (tKinematics) tKinematics.addEventListener('click', () => switchTab('tab-kinematics', 'content-kinematics'));
+
+
+
 const contentTamping = document.getElementById('content-tamping');
+const tabKinematics = document.getElementById('tab-kinematics');
+const contentKinematics = document.getElementById('content-kinematics');
+
 
 const btnGenerate = document.getElementById('btn-generate-table');
 const btnDownloadTemplate = document.getElementById('btn-download-template');
@@ -56,52 +106,11 @@ const statMaxSlew = document.getElementById('stat-max-slew');
 const statSmoothness = document.getElementById('stat-smoothness');
 
 // Right Panel Tab Listeners
-tabTable.addEventListener('click', () => {
-    tabTable.classList.add('active');
-    tabCharts.classList.remove('active');
-    tabLayout.classList.remove('active');
-    if (tabTamping) tabTamping.classList.remove('active');
-    contentTable.classList.add('active');
-    contentCharts.classList.remove('active');
-    contentLayout.classList.remove('active');
-    if (tabTamping) tabTamping.classList.remove('active');
-    if (contentTamping) contentTamping.classList.remove('active');
-});
-
-tabCharts.addEventListener('click', () => {
-    tabCharts.classList.add('active');
-    tabTable.classList.remove('active');
-    tabLayout.classList.remove('active');
-    if (tabTamping) tabTamping.classList.remove('active');
-    contentCharts.classList.add('active');
-    contentTable.classList.remove('active');
-    contentLayout.classList.remove('active');
-    if (tabTamping) tabTamping.classList.remove('active');
-    if (contentTamping) contentTamping.classList.remove('active');
-    
-    // Resize/render charts to fit the container
-    if (chartVersines) chartVersines.resize();
-    if (chartSlews) chartSlews.resize();
-});
 
 
-if (tabTamping) {
-    tabTamping.addEventListener('click', () => {
-        tabTamping.classList.add('active');
-        tabTable.classList.remove('active');
-        tabCharts.classList.remove('active');
-        tabLayout.classList.remove('active');
-        
-        contentTamping.classList.add('active');
-        contentTable.classList.remove('active');
-        contentCharts.classList.remove('active');
-        contentLayout.classList.remove('active');
-        
-        if (curveData.length > 0) {
-            if (typeof generateTampingData === 'function') generateTampingData();
-        }
-    });
-}
+
+
+
 
 const tampingConstInput = document.getElementById('tamping-constant');
 if (tampingConstInput) {
@@ -140,21 +149,7 @@ if (btnExportTamping) {
 }
 
 
-tabLayout.addEventListener('click', () => {
-    tabLayout.classList.add('active');
-    tabTable.classList.remove('active');
-    tabCharts.classList.remove('active');
-    if (tabTamping) tabTamping.classList.remove('active');
-    contentLayout.classList.add('active');
-    contentTable.classList.remove('active');
-    contentCharts.classList.remove('active');
-    if (contentTamping) contentTamping.classList.remove('active');
-    
-    // Regenerate layout data and reset view
-    layoutData = calculateLayoutData();
-    if (typeof syncCurveFlipped === 'function') syncCurveFlipped();
-    resetLayoutView();
-});
+
 
 // Setup Initial Blank Charts
 function initCharts() {
@@ -244,6 +239,44 @@ function initCharts() {
             }
         }
     });
+
+    const ctxSE = document.getElementById('chart-se');
+    if (ctxSE) {
+        chartSE = new Chart(ctxSE.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Proposed Cant (SE)',
+                    data: [],
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.1,
+                    pointRadius: 2,
+                    pointHoverRadius: 6,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        ticks: { color: '#94a3b8' }
+                    },
+                    x: {
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        ticks: { color: '#94a3b8' }
+                    }
+                },
+                plugins: {
+                    legend: { labels: { color: '#f8fafc' } }
+                }
+            }
+        });
+    }
 }
 
 // Generate Station Table Grid dynamically
@@ -300,6 +333,7 @@ async function handleExcelImport() {
         
         recalculate();
         renderTable();
+        if (typeof renderKinematics === 'function') renderKinematics();
         updateCharts();
         
         btnOptimize.disabled = false;
@@ -416,6 +450,7 @@ btnOptimize.addEventListener('click', async () => {
         
         recalculate();
         renderTable();
+        if (typeof renderKinematics === 'function') renderKinematics();
         updateCharts();
         
         const slews = curveData.map(r => r.corrSlew);
@@ -466,6 +501,11 @@ btnClear.addEventListener('click', () => {
         chartSlews.data.datasets[0].data = [];
         chartSlews.update();
     }
+    if (chartSE) {
+        chartSE.data.labels = [];
+        chartSE.data.datasets[0].data = [];
+        chartSE.update();
+    }
     
     optStatus.classList.add('hidden');
     if (tableFoot) tableFoot.classList.add('hidden');
@@ -474,9 +514,15 @@ btnClear.addEventListener('click', () => {
     layoutData = { existing: [], proposed: [] };
     drawLayout();
     
+    // Clear Kinematics
+    window.kCantOverrides = {};
+    if (typeof renderKinematics === 'function') renderKinematics();
+    
     // Clear Tamping machine data
     tampingData = [];
     if (typeof renderTampingTable === 'function') renderTampingTable();
+    const tampingBody = document.querySelector('#tamping-table tbody');
+    if (tampingBody) tampingBody.innerHTML = '<tr><td colspan="10" class="empty-state">No data available.</td></tr>';
 });
 
 // Slew Math Recalculation (Exactly matches Excel)
@@ -551,6 +597,36 @@ function recalculate() {
         totalProEl.textContent = formatVal(sumPro);
     }
     
+    // Update Final Stats in Sticky Footer
+    const finalFirstSumEl = document.getElementById('final-first-sum');
+    const finalSecondSumEl = document.getElementById('final-second-sum');
+    const finalRawSlewEl = document.getElementById('final-raw-slew');
+    const finalLinearCorrEl = document.getElementById('final-linear-corr');
+    const finalCorrSlewEl = document.getElementById('final-corr-slew');
+    
+    if (curveData.length > 0) {
+        const lastRow = curveData[curveData.length - 1];
+        if (finalFirstSumEl) finalFirstSumEl.textContent = formatVal(lastRow.firstSum);
+        if (finalSecondSumEl) finalSecondSumEl.textContent = formatVal(lastRow.secondSum);
+        
+        let rawSlewText = lastRow.rawSlew.toFixed(0);
+        if (parseFloat(rawSlewText) > 0) rawSlewText = "+" + rawSlewText;
+        if (rawSlewText === "-0") rawSlewText = "0";
+        
+        const corrSlewDir = getSlewDirection(lastRow.corrSlew, lastRow.exg);
+        const corrSlewText = Math.abs(lastRow.corrSlew).toFixed(0) + (corrSlewDir ? ` (${corrSlewDir})` : "");
+
+        if (finalRawSlewEl) finalRawSlewEl.textContent = rawSlewText;
+        if (finalLinearCorrEl) finalLinearCorrEl.textContent = lastRow.linCorr.toFixed(0);
+        if (finalCorrSlewEl) finalCorrSlewEl.textContent = corrSlewText;
+    } else {
+        if (finalFirstSumEl) finalFirstSumEl.textContent = '0';
+        if (finalSecondSumEl) finalSecondSumEl.textContent = '0';
+        if (finalRawSlewEl) finalRawSlewEl.textContent = '0';
+        if (finalLinearCorrEl) finalLinearCorrEl.textContent = '0';
+        if (finalCorrSlewEl) finalCorrSlewEl.textContent = '0';
+    }
+    
     const maxS = Math.max(...curveData.map(r => Math.abs(r.corrSlew)));
     const maxSlewEl = document.getElementById('stat-max-slew');
     if (maxSlewEl) {
@@ -568,7 +644,12 @@ function recalculate() {
         layoutData = calculateLayoutData();
     if (typeof syncCurveFlipped === 'function') syncCurveFlipped();
         const contentLayout = document.getElementById('content-layout');
+
+
 const contentTamping = document.getElementById('content-tamping');
+const tabKinematics = document.getElementById('tab-kinematics');
+const contentKinematics = document.getElementById('content-kinematics');
+
         if (contentLayout && contentLayout.classList.contains('active')) {
             drawLayout();
         }
@@ -727,6 +808,24 @@ function updateCharts() {
         chartSlews.data.datasets[0].data = slews;
         chartSlews.update();
     }
+    
+    if (chartSE) {
+        // Find kinematics data
+        const kTable = document.getElementById('kinematics-table');
+        const kRows = kTable ? kTable.querySelectorAll('tbody tr') : [];
+        let seData = [];
+        
+        if (kRows.length > 0 && !kRows[0].classList.contains('empty-state')) {
+            seData = Array.from(kRows).map(r => {
+                const span = r.querySelector('.k-cant-val');
+                return span ? parseFloat(span.textContent) || 0 : 0;
+            });
+        }
+        
+        chartSE.data.labels = labels;
+        chartSE.data.datasets[0].data = seData;
+        chartSE.update();
+    }
 }
 
 // Show Status banner
@@ -751,6 +850,46 @@ function showStatus(msg, type) {
 // Start Up
 window.addEventListener('DOMContentLoaded', () => {
     initCharts();
+});
+
+
+
+
+// Kinematics table tooltip — reuses #custom-tooltip for consistent styling
+let kTipTimeout;
+document.addEventListener('mouseover', function(e) {
+    const td = e.target.closest('.k-tip');
+    if (!td) return;
+    clearTimeout(kTipTimeout);
+    kTipTimeout = setTimeout(function() {
+        const tip = document.getElementById('custom-tooltip');
+        if (!tip) return;
+        const title   = td.getAttribute('data-ktitle')  || '';
+        const formula = td.getAttribute('data-kformula')|| '';
+        const calc    = td.getAttribute('data-kcalc')   || '';
+        const result  = td.getAttribute('data-kresult') || '';
+        tip.innerHTML = `
+            <h4>${title}</h4>
+            <div class="formula">${formula}</div>
+            <div class="calculation">${calc}</div>
+            <div class="result">Result: ${result}</div>
+        `;
+        const rect = td.getBoundingClientRect();
+        let left = rect.left + window.scrollX + (rect.width / 2) - 175;
+        let top  = rect.top  + window.scrollY - 130;
+        if (left < 10) left = 10;
+        if (top  < 10) top  = rect.bottom + window.scrollY + 10;
+        tip.style.left = left + 'px';
+        tip.style.top  = top  + 'px';
+        tip.classList.add('visible');
+    }, 700);
+});
+document.addEventListener('mouseout', function(e) {
+    const td = e.target.closest('.k-tip');
+    if (!td) return;
+    clearTimeout(kTipTimeout);
+    const tip = document.getElementById('custom-tooltip');
+    if (tip) tip.classList.remove('visible');
 });
 
 // Custom Tooltip Logic
@@ -1260,11 +1399,11 @@ function calculateLayoutData() {
         // Canvas convention: Y increases DOWNWARD. Positive Y = visually DOWN = RIGHT.
         // For a track with heading theta:
         //   Right-perpendicular vector = (-sin(theta), cos(theta)) in this canvas.
-        //   Because for theta=0 (going east): (-sin(0), cos(0)) = (0, +1) = downward = RIGHT ✓
+        //   Because for theta=0 (going east): (-sin(0), cos(0)) = (0, +1) = downward = RIGHT [OK]
         //
         // local_perp = dot(displacement, right_perp_vector)
-        //   > 0 => proposed displaced to the RIGHT of track => perpP > perpE (lower on canvas) ✓
-        //   < 0 => proposed displaced to the LEFT  of track => perpP < perpE (higher on canvas) ✓
+        //   > 0 => proposed displaced to the RIGHT of track => perpP > perpE (lower on canvas) [OK]
+        //   < 0 => proposed displaced to the LEFT  of track => perpP < perpE (higher on canvas) [OK]
         // So: perpP = perpE + local_perp
         const thetaLocal = ex2D[i].theta;
         const dispX = pr2D[i].x - ex2D[i].x;
@@ -1757,7 +1896,12 @@ if (flipBtn) {
     
     window.addEventListener('resize', () => {
         const contentLayout = document.getElementById('content-layout');
+
+
 const contentTamping = document.getElementById('content-tamping');
+const tabKinematics = document.getElementById('tab-kinematics');
+const contentKinematics = document.getElementById('content-kinematics');
+
         if (contentLayout && contentLayout.classList.contains('active')) {
             resetLayoutView();
         }
@@ -1870,11 +2014,14 @@ function generateTampingData() {
     });
     // Raw slew is physically continuous across S-curves, so we interpolate it directly.
     const slews_raw = curveData.map(row => parseFloat(row.corrSlew) || 0);
+    
+    const rawSE = window.globalProposedSE || new Array(n).fill(0);
 
     // Create interpolators using index-based X-axis
     const interpExgV = getLinearInterpolation(xAxis, exgV);
     const interpProV = getLinearInterpolation(xAxis, proV);
     const interpSlew = getCubicSplineInterpolation(xAxis, slews_raw);
+    const interpSE = getLinearInterpolation(xAxis, rawSE);
     
     tampingData = [];
     
@@ -1882,6 +2029,7 @@ function generateTampingData() {
         // Add standard station
         const stn_exg = exgV[i];
         const stn_math_slew = slews_raw[i];
+        const stn_se = rawSE[i];
         
         tampingData.push({
             stn: curveData[i].stn,
@@ -1889,6 +2037,7 @@ function generateTampingData() {
             pro: formatVal(proV[i]),
             tamping: formatVal(proV[i] * versineConstant),
             slewNum: stn_math_slew,
+            se: formatVal(stn_se),
             isStandard: true
         });
         
@@ -1898,6 +2047,7 @@ function generateTampingData() {
             const iexg = interpExgV(xi);
             const ipro = interpProV(xi);
             const imath_slew = interpSlew(xi);
+            const ise = interpSE(xi);
             
             tampingData.push({
                 stn: "",
@@ -1905,6 +2055,7 @@ function generateTampingData() {
                 pro: formatVal(ipro),
                 tamping: formatVal(ipro * versineConstant),
                 slewNum: imath_slew,
+                se: formatVal(ise),
                 isStandard: false
             });
         }
@@ -1914,12 +2065,15 @@ function generateTampingData() {
     const lastIdx = n - 1;
     const last_exg = exgV[lastIdx];
     const last_math_slew = slews_raw[lastIdx];
+    const last_se = rawSE[lastIdx];
+    
     tampingData.push({
         stn: curveData[lastIdx].stn,
         exg: formatVal(last_exg),
         pro: formatVal(proV[lastIdx]),
         tamping: formatVal(proV[lastIdx] * versineConstant),
         slewNum: last_math_slew,
+        se: formatVal(last_se),
         isStandard: true
     });
     
@@ -1967,8 +2121,9 @@ function renderTampingTable() {
             <td style="text-align: center;">${row.stn}</td>
             <td style="text-align: center;">${row.exg}</td>
             <td style="text-align: center;">${row.pro}</td>
-            <td style="text-align: center; color: #c084fc;">${row.tamping}</td>
             <td style="text-align: center; color: ${slewColor}; white-space: nowrap;">${slewDisplay}</td>
+            <td style="text-align: center; color: #c084fc;">${row.tamping}</td>
+            <td style="text-align: center;">${row.se !== undefined ? row.se : '-'}</td>
         `;
         tbody.appendChild(tr);
     });
@@ -2102,3 +2257,804 @@ function applyThemeToCharts() {
     if (typeof updateLayoutChart === 'function') updateLayoutChart();
 }
 
+
+
+// --- KINEMATICS & CANT LOGIC ---
+// Manual cant override store: key = station-index, value = mm
+window.kCantOverrides = {};
+
+function renderKinematics() {
+    const tbody = document.querySelector('#kinematics-table tbody');
+    if (!tbody) return;
+    
+    if (curveData.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="13" class="empty-state">No data available.</td></tr>';
+        return;
+    }
+    
+    // Get parameters
+    const chord = parseFloat(document.getElementById('k-chord').value) || 20;
+    const gauge = parseFloat(document.getElementById('k-gauge').value) || 1750;
+    const vmax = parseFloat(document.getElementById('k-vmax').value) || 130;
+    const vslow = parseFloat(document.getElementById('k-vslow').value) || 30;
+    
+    const max_ca = parseFloat(document.getElementById('k-max-ca').value) || 165;
+    const max_cd = parseFloat(document.getElementById('k-max-cd').value) || 100;
+    const max_ce = parseFloat(document.getElementById('k-max-ce').value) || 75;
+    const cant_grad_limit = parseFloat(document.getElementById('k-cant-grad').value) || 360;
+    const rca_limit = parseFloat(document.getElementById('k-rca-rcd').value) || 55;
+    const rcd_limit = parseFloat(document.getElementById('k-rca-rcd').value) || 55; 
+    
+    // Helper to format values
+    const fmt = (val) => isNaN(val) || !isFinite(val) ? '-' : val.toFixed(1);
+    
+    const dist_between_stns = chord / 2.0;
+    const N = curveData.length;
+    
+    let target_ca = new Array(N).fill(0);
+    let signed_ca_arr = new Array(N).fill(0);
+    let max_step = Math.floor((1000 * dist_between_stns) / cant_grad_limit);
+    let radii = new Array(N).fill(Infinity);
+    let eq_vmax_arr = new Array(N).fill(0);
+    let eq_vslow_arr = new Array(N).fill(0);
+
+    // Calculate Radii and Equilibrium Cant (Needed for HTML output)
+    for (let i = 0; i < N; i++) {
+        let v_raw = curveData[i].pro;
+        let v_abs = Math.abs(v_raw);
+        radii[i] = v_abs > 0.1 ? (1000 * chord * chord) / (8 * v_abs) : Infinity;
+        eq_vmax_arr[i] = radii[i] === Infinity ? 0 : (gauge * vmax * vmax) / (127 * radii[i]);
+        eq_vslow_arr[i] = radii[i] === Infinity ? 0 : (gauge * vslow * vslow) / (127 * radii[i]);
+    }
+
+    // 1. NEW SE Generation Algorithm (Geometry-Aware)
+    try {
+    let max_step_unrounded = (1000 * dist_between_stns) / cant_grad_limit; 
+    
+    // Step 1a: Segment the curve into Circular Regions
+    let circulars = [];
+    let i_seg = 0;
+    while (i_seg < N) {
+        let v = Math.abs(curveData[i_seg].pro);
+        if (v > 1.0) {
+            let j = i_seg;
+            let ref_v = v; // anchor to FIRST versine in potential plateau
+            let c_min = v, c_max = v;
+            while (j < N && Math.abs(curveData[j].pro) > 1.0) {
+                let v_curr = Math.abs(curveData[j].pro);
+                // Only absorb if within +/-2mm of the ANCHOR versine (not running max-min)
+                if (Math.abs(v_curr - ref_v) <= 2.0) {
+                    c_min = Math.min(c_min, v_curr);
+                    c_max = Math.max(c_max, v_curr);
+                    j++;
+                } else {
+                    break;
+                }
+            }
+            if (j - i_seg >= 3) { // At least 3 stations to be considered a circular plateau
+                let is_monotonic = true;
+                let has_pos = false, has_neg = false;
+                for (let k = i_seg; k < j - 1; k++) {
+                    let diff = Math.abs(curveData[k+1].pro) - Math.abs(curveData[k].pro);
+                    if (diff > 0) has_pos = true;
+                    if (diff < 0) has_neg = true;
+                }
+                if (has_pos && has_neg) is_monotonic = false; 
+                if (!has_pos && !has_neg) is_monotonic = false; 
+                
+                if (is_monotonic) {
+                    let avg_slope = Math.abs(Math.abs(curveData[j-1].pro) - Math.abs(curveData[i_seg].pro)) / (j - 1 - i_seg);
+                    if (avg_slope < 1.0) is_monotonic = false; // Too flat to be a transition, must be a circular curve!
+                }
+                
+                if (!is_monotonic) {
+                    circulars.push({ start: i_seg, end: j - 1, sharpest_v: c_max, length: j - i_seg });
+                    i_seg = j;
+                } else {
+                    i_seg++; 
+                }
+            } else {
+                i_seg++;
+            }
+        } else {
+            i_seg++;
+        }
+    }
+    // Group adjacent circulars into compound curve blocks to enforce compound rules
+    let compound_blocks = [];
+    if (circulars.length > 0) {
+        let current_block = [circulars[0]];
+        for (let k = 1; k < circulars.length; k++) {
+            let prev = circulars[k-1];
+            let curr = circulars[k];
+            let has_straight = false;
+            for (let s = prev.end + 1; s < curr.start; s++) {
+                if (Math.abs(curveData[s].pro) <= 1.0) {
+                    has_straight = true; break;
+                }
+            }
+            if (!has_straight) {
+                current_block.push(curr);
+            } else {
+                compound_blocks.push(current_block);
+                current_block = [curr];
+            }
+        }
+        compound_blocks.push(current_block);
+    }
+    
+    // Calculate required SE for a specific versine at Vmax
+    const get_ideal_se = (versine) => {
+        let R = (1000 * chord * chord) / (8 * versine);
+        let eq_mx = (gauge * vmax * vmax) / (127 * R);
+        let eq_sl = (gauge * vslow * vslow) / (127 * R);
+        let min_req_ca = eq_mx - max_cd;
+        let ca_max = Math.min(max_ca, eq_sl + max_ce);
+        let ideal = Math.max(0, Math.ceil(min_req_ca / 5.0) * 5);
+        if (ideal > ca_max) ideal = Math.floor(ca_max / 5.0) * 5;
+        return Math.max(0, ideal);
+    };
+
+    let ideal_ca = new Array(N).fill(0);
+    
+    // Step 1b: Process each compound block and assign SE to circulars
+    for (let block of compound_blocks) {
+        // Find sharpest circular in the block
+        let sharpest_circ = block.reduce((prev, curr) => (curr.sharpest_v > prev.sharpest_v) ? curr : prev);
+        let baseline_se = get_ideal_se(sharpest_circ.sharpest_v);
+        
+        // First pass: assign initial ideal SE to each circular (reduce if flatter)
+        for (let circ of block) {
+            let local_se = get_ideal_se(circ.sharpest_v);
+            let final_circ_se = baseline_se;
+            if (baseline_se - local_se >= 5) {
+                final_circ_se = local_se;
+            }
+            for (let s = circ.start; s <= circ.end; s++) {
+                ideal_ca[s] = final_circ_se;
+            }
+        }
+        
+        // Second pass (RIGHT-TO-LEFT): Propagate SE requirements backward.
+        // If a transition gap is too short to reach the next circular's SE,
+        // the previous circular must be upgraded to a stepping-stone SE
+        // so that the ramp finishes by the START of the higher-SE circular.
+        for (let k = block.length - 1; k >= 1; k--) {
+            let right_circ = block[k];
+            let left_circ  = block[k - 1];
+            let right_se = ideal_ca[right_circ.start];
+            let left_se  = ideal_ca[left_circ.start];
+            
+            // Number of steps available: trans_len transition stations PLUS the step INTO the right circular
+            let trans_len = right_circ.start - left_circ.end - 1;
+            let max_rise = (trans_len + 1) * max_step_unrounded;
+            
+            if (right_se > left_se && max_rise < (right_se - left_se)) {
+                // Transition too short: compute minimum SE the LEFT circular needs
+                // so that `left_se + max_rise >= right_se`
+                let needed = right_se - max_rise;
+                needed = Math.ceil(needed / 5) * 5; // round up to nearest 5mm
+                needed = Math.max(needed, left_se);
+                needed = Math.min(needed, right_se); // never exceed right circular
+                if (needed > left_se) {
+                    for (let s = left_circ.start; s <= left_circ.end; s++) {
+                        ideal_ca[s] = needed;
+                    }
+                }
+            }
+        }
+        
+        // Third pass (LEFT-TO-RIGHT): Propagate SE requirements forward.
+        // If a transition is too short to drop from a high-SE circular to the
+        // next lower-SE circular, upgrade the right circular's SE accordingly.
+        for (let k = 0; k < block.length - 1; k++) {
+            let left_circ  = block[k];
+            let right_circ = block[k + 1];
+            let left_se  = ideal_ca[left_circ.start];
+            let right_se = ideal_ca[right_circ.start];
+            
+            let trans_len = right_circ.start - left_circ.end - 1;
+            let max_drop = (trans_len + 1) * max_step_unrounded;
+            
+            if (left_se > right_se && max_drop < (left_se - right_se)) {
+                // Transition too short to drop: clamp right circular's SE
+                let min_right = left_se - max_drop;
+                min_right = Math.floor(min_right / 5) * 5; // round down to 5mm
+                min_right = Math.max(min_right, right_se);
+                if (min_right > right_se) {
+                    for (let s = right_circ.start; s <= right_circ.end; s++) {
+                        ideal_ca[s] = min_right;
+                    }
+                }
+            }
+        }
+    }
+    
+
+
+    // Apply user manual overrides
+    if (window.kCantOverrides) {
+        for (let i = 0; i < N; i++) {
+            if (window.kCantOverrides.hasOwnProperty(i)) {
+                ideal_ca[i] = Math.abs(window.kCantOverrides[i]);
+            }
+        }
+    }
+    
+    // Step 1c+1d: Build ca[] from circular SE values with transition interpolation and safety sweep
+    // Also used inside the SE optimisation loop
+    // Helper: check no cant-gradient violation exists anywhere (including entry to fixed circulars)
+    const is_gradient_ok = (b_ca) => {
+        for (let i = 1; i < N; i++) {
+            if (Math.abs(b_ca[i] - b_ca[i-1]) > max_step_unrounded + 0.5) return false;
+        }
+        return true;
+    };
+
+    const build_ca_from_circ_ses = (circ_ses_arr) => {
+        let b_ca = new Array(N).fill(0);
+        let b_fixed = new Array(N).fill(false);
+
+        // Straights fixed at 0
+        for (let i = 0; i < N; i++) {
+            if (Math.abs(curveData[i].pro) <= 1.0) { b_fixed[i] = true; b_ca[i] = 0; }
+        }
+        // Circulars fixed at their assigned SE
+        for (let k = 0; k < circulars.length; k++) {
+            for (let s = circulars[k].start; s <= circulars[k].end; s++) {
+                b_fixed[s] = true; b_ca[s] = circ_ses_arr[k];
+            }
+        }
+        // Manual overrides (highest priority)
+        if (window.kCantOverrides) {
+            for (let i = 0; i < N; i++) {
+                if (window.kCantOverrides.hasOwnProperty(i)) { b_fixed[i] = true; b_ca[i] = Math.abs(window.kCantOverrides[i]); }
+            }
+        }
+        // Linear interpolation for transition gaps
+        let sc = 0;
+        while (sc < N) {
+            if (!b_fixed[sc]) {
+                let gs = sc;
+                while (sc < N && !b_fixed[sc]) sc++;
+                let ge = sc - 1;
+                let vl = gs > 0 ? b_ca[gs-1] : 0;
+                let vr = ge < N-1 ? b_ca[ge+1] : 0;
+                let glen = ge - gs + 1;
+                for (let k = 0; k < glen; k++) b_ca[gs+k] = Math.round(vl + (k+1)/(glen+1) * (vr-vl));
+            } else sc++;
+        }
+        // Safety sweep forward
+        for (let i = 1; i < N; i++) {
+            if (!b_fixed[i]) b_ca[i] = Math.floor(Math.min(b_ca[i], b_ca[i-1] + max_step_unrounded));
+        }
+        // Safety sweep backward
+        for (let i = N-2; i >= 0; i--) {
+            if (!b_fixed[i]) b_ca[i] = Math.floor(Math.min(b_ca[i], b_ca[i+1] + max_step_unrounded));
+        }
+        return b_ca;
+    };
+
+    // Step 1e: Iterative optimisation - adjust circular SE by +-5mm to reduce Rca/Rcd restrictions
+    // Priority: 1) Safety limits, 2) Speed, 3) Minimum SE (try decrease before increase)
+    // Global Track Fitness Function
+    const calculate_track_fitness = (test_circ_ses) => {
+        let test_ca = build_ca_from_circ_ses(test_circ_ses);
+        
+        let penalty = 0;
+        let prev_signed_ca = 0;
+        
+        // Soft penalty for gradient violation to guide the optimizer
+        for (let i = 1; i < N; i++) {
+            let step = Math.abs(test_ca[i] - test_ca[i-1]);
+            if (step > max_step_unrounded + 0.5) {
+                penalty += (step - max_step_unrounded) * 1000;
+            }
+        }
+        
+        for (let i = 0; i < N; i++) {
+            let radius = radii[i];
+            let signed_ca = test_ca[i] * (curveData[i].pro < 0 ? -1 : 1);
+            if (Math.abs(curveData[i].pro) <= 0.1 && i > 0) signed_ca = test_ca[i] * (curveData[i-1].pro < 0 ? -1 : 1);
+            let sign = signed_ca < 0 ? -1 : 1;
+            if (signed_ca === 0) sign = (curveData[i].pro < 0 ? -1 : 1);
+            
+            let prev_radius = i > 0 ? radii[i-1] : Infinity;
+            let prev_sign = i > 0 ? (curveData[i-1].pro < 0 ? -1 : 1) : 1;
+            let delta_ca = Math.abs(signed_ca - prev_signed_ca);
+            
+            let v_irpwm = 300;
+            if (radius !== Infinity) {
+                v_irpwm = 0.2695 * Math.sqrt(radius * (Math.abs(signed_ca) + max_cd));
+            }
+            let safe_v = Math.min(300, v_irpwm);
+            
+            if (i > 0) {
+                if (delta_ca > 0) {
+                    let v_rca = (rca_limit * 3.6 * dist_between_stns) / delta_ca;
+                    safe_v = Math.min(safe_v, v_rca);
+                }
+                
+                let best_v_rcd = 0;
+                for (let v = Math.ceil(safe_v); v >= 1; v--) {
+                    let eq_i_signed = (radius === Infinity) ? 0 : ((gauge * v * v) / (127 * radius)) * sign;
+                    let uncomp_i = eq_i_signed - signed_ca;
+                    let eq_prev_signed = (prev_radius === Infinity) ? 0 : ((gauge * v * v) / (127 * prev_radius)) * prev_sign;
+                    let uncomp_prev = eq_prev_signed - prev_signed_ca;
+                    let delta_cd = Math.abs(uncomp_i - uncomp_prev);
+                    let current_rcd = (delta_cd * v) / (3.6 * dist_between_stns);
+                    
+                    let breakdown = { v, eq_i: Math.abs(eq_i_signed), cd: Math.abs(uncomp_i), delta_cd, rcd: current_rcd };
+                    if (current_rcd <= rcd_limit) { 
+                        best_v_rcd = v; 
+                        rcd_pass = breakdown;
+                        break; 
+                    } else {
+                        rcd_fail = breakdown;
+                    }
+                }
+                safe_v = Math.min(safe_v, best_v_rcd);
+            }
+            
+            if (safe_v < vmax) {
+                penalty += (vmax - safe_v);
+            }
+            prev_signed_ca = signed_ca;
+        }
+        return penalty;
+    };
+
+    let circ_ses = circulars.map(c => ideal_ca[c.start]);
+    let best_penalty = calculate_track_fitness(circ_ses);
+
+    for (let opt_iter = 0; opt_iter < 20; opt_iter++) {
+        let any_improved = false;
+        
+        for (let k = 0; k < circulars.length; k++) {
+            // Skip manually overridden circulars
+            if (window.kCantOverrides) {
+                let has_ov = false;
+                for (let s = circulars[k].start; s <= circulars[k].end; s++) {
+                    if (window.kCantOverrides.hasOwnProperty(s)) { has_ov = true; break; }
+                }
+                if (has_ov) continue;
+            }
+            
+            let curr_se = circ_ses[k];
+            let changed_se = curr_se;
+            
+            // Try DECREASING SE (preferred if it doesn't hurt fitness - pulls SE down to minimum required)
+            for (let test_se = curr_se - 5; test_se >= 0; test_se -= 5) {
+                let R_c = radii[circulars[k].start] || Infinity;
+                let eq_max_c = R_c === Infinity ? 0 : (gauge * vmax * vmax) / (127 * R_c);
+                if (eq_max_c - test_se > max_cd) break;
+                
+                let test_ses = circ_ses.slice(); test_ses[k] = test_se;
+                let test_penalty = calculate_track_fitness(test_ses);
+                
+                console.log('Decrease '+k+' to '+test_se+' penalty:'+test_penalty+' best:'+best_penalty);
+                if (test_penalty <= best_penalty) {
+                    best_penalty = test_penalty;
+                    changed_se = test_se;
+                    any_improved = true;
+                } else {
+                    break;
+                }
+            }
+
+            // If we didn't decrease it, try INCREASING SE (only accepted if strictly better for speed)
+            if (changed_se === curr_se) {
+                for (let test_se = curr_se + 5; test_se <= max_ca; test_se += 5) {
+                    let R_c = radii[circulars[k].start] || Infinity;
+                    let eq_slow_c = R_c === Infinity ? 0 : (gauge * vslow * vslow) / (127 * R_c);
+                    if (test_se - eq_slow_c > max_ce) break; 
+                    
+                    let test_ses = circ_ses.slice(); test_ses[k] = test_se;
+                    let test_penalty = calculate_track_fitness(test_ses);
+                    
+                    console.log('Increase '+k+' to '+test_se+' penalty:'+test_penalty+' best:'+best_penalty);
+                    if (test_penalty < best_penalty) {
+                        best_penalty = test_penalty;
+                        changed_se = test_se;
+                        any_improved = true;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            
+            circ_ses[k] = changed_se;
+        }
+        if (!any_improved) break;
+    }
+
+    // Apply optimised SE back to ideal_ca
+    for (let k = 0; k < circulars.length; k++) {
+        for (let s = circulars[k].start; s <= circulars[k].end; s++) ideal_ca[s] = circ_ses[k];
+    }
+
+    let ca = build_ca_from_circ_ses(circ_ses);
+    
+    // 2. Assign to output arrays
+    for (let i = 0; i < N; i++) {
+        target_ca[i] = ca[i];
+        let sign = curveData[i].pro < 0 ? -1 : 1;
+        if (Math.abs(curveData[i].pro) <= 0.1 && i > 0) {
+            sign = curveData[i-1].pro < 0 ? -1 : 1;
+        }
+        signed_ca_arr[i] = target_ca[i] * sign;
+    }
+
+    
+    } catch(e) {
+        tbody.innerHTML = '<tr><td colspan="13" style="color:red;padding:20px;text-align:center"><b>Kinematics Error:</b> ' + e.message + '<br><small>' + (e.stack || '') + '</small></td></tr>';
+        return;
+    }
+
+    // 3. Calculate Final Output Metrics (Using the optimized target_ca)
+    let html = '';
+    let prev_signed_ca = 0;
+    
+    for (let i = 0; i < N; i++) {
+        const r = curveData[i];
+        let radius = radii[i];
+        let eq_cant_vmax = eq_vmax_arr[i];
+        let eq_cant_vslow = eq_vslow_arr[i];
+        let ca = target_ca[i];
+        let signed_ca = signed_ca_arr[i];
+        let sign = Math.sign(curveData[i].pro || 1);
+        let prev_radius = i > 0 ? radii[i-1] : Infinity;
+        let prev_sign = i > 0 ? Math.sign(curveData[i-1].pro || 1) : 1;
+        let delta_ca = Math.abs(signed_ca - prev_signed_ca);
+        
+        let theoretical_max = 300; 
+        
+        // 1. IRPWM Formula for Safe Speed based on Cant & Cant Deficiency: V = 0.2695 * sqrt(R * (Ca + Cd_max))
+        let v_irpwm = theoretical_max;
+        if (radius !== Infinity) {
+            v_irpwm = 0.2695 * Math.sqrt(radius * (Math.abs(signed_ca) + max_cd));
+        }
+        
+        let safe_v = Math.min(theoretical_max, v_irpwm);
+        let safe_v_limit_reason = "Cd";
+        let best_v_cd = v_irpwm;
+        let v_rca = theoretical_max;
+        let v_rcd = theoretical_max;
+
+        if (i > 0) {
+            if (delta_ca > 0) {
+                v_rca = (rca_limit * 3.6 * dist_between_stns) / delta_ca;
+                if (v_rca < safe_v) {
+                    safe_v = v_rca;
+                    safe_v_limit_reason = "Rca";
+                }
+            }
+            let best_v_rcd = 0;
+            let breakdown_pass = null;
+            let breakdown_fail = null;
+            for (let v = Math.ceil(safe_v); v >= 1; v--) {
+                let eq_i_signed = (radius === Infinity) ? 0 : ((gauge * v * v) / (127 * radius)) * sign;
+                let uncomp_i = eq_i_signed - signed_ca;
+                let eq_prev_signed = (prev_radius === Infinity) ? 0 : ((gauge * v * v) / (127 * prev_radius)) * prev_sign;
+                let uncomp_prev = eq_prev_signed - prev_signed_ca;
+                let delta_cd = Math.abs(uncomp_i - uncomp_prev);
+                let current_rcd = (delta_cd * v) / (3.6 * dist_between_stns);
+                
+                let breakdown = { v, eq_i: Math.abs(eq_i_signed), cd: Math.abs(uncomp_i), delta_cd, rcd: current_rcd };
+                if (current_rcd <= rcd_limit) { 
+                    best_v_rcd = v; 
+                    breakdown_pass = breakdown;
+                    break; 
+                } else {
+                    breakdown_fail = breakdown; // Will hold the last failure before passing
+                }
+            }
+            v_rcd = best_v_rcd;
+            if (v_rcd < safe_v) {
+                safe_v = v_rcd;
+                safe_v_limit_reason = "Rcd";
+                r.rcd_fail = breakdown_fail;
+                r.rcd_pass = breakdown_pass;
+            }
+        }
+        
+        // 4. Resolve Actual Metrics at the Final Safe Speed
+        let actual_speed = Math.min(vmax, safe_v);
+        
+        let eq_actual_signed = (radius === Infinity) ? 0 : ((gauge * actual_speed * actual_speed) / (127 * radius)) * sign;
+        let uncomp_final = eq_actual_signed - signed_ca;
+        // Cant Excess uses SLOW train equilibrium cant (cant is excessive if slow train tends to slip inward)
+        let eq_slow_signed = (radius === Infinity) ? 0 : ((gauge * vslow * vslow) / (127 * radius)) * sign;
+        let uncomp_slow = signed_ca - eq_slow_signed;
+        
+        let cd = 0;
+        let ce = 0;
+        // Cant Deficiency: actual cant < equilibrium (fast train)
+        if (eq_actual_signed > 0) {
+            cd = Math.max(0, uncomp_final);
+        } else if (eq_actual_signed < 0) {
+            cd = Math.max(0, -uncomp_final);
+        } else {
+            cd = Math.abs(uncomp_final);
+        }
+        // Cant Excess: actual cant > equilibrium (slow train)
+        ce = Math.max(0, uncomp_slow);
+        
+        let rca = 0;
+        let rcd = 0;
+        let delta_cd_final = 0;
+        let cant_grad_val = Infinity;
+        
+        if (i > 0) {
+            if (delta_ca > 0) {
+                cant_grad_val = (dist_between_stns * 1000) / delta_ca;
+            }
+            rca = (delta_ca * actual_speed) / (3.6 * dist_between_stns);
+            
+            let eq_prev_signed = (prev_radius === Infinity) ? 0 : ((gauge * actual_speed * actual_speed) / (127 * prev_radius)) * prev_sign;
+            let uncomp_prev_final = eq_prev_signed - prev_signed_ca;
+            delta_cd_final = Math.abs(uncomp_final - uncomp_prev_final);
+            rcd = (delta_cd_final * actual_speed) / (3.6 * dist_between_stns);
+        }
+        
+        prev_signed_ca = signed_ca;
+        
+        let is_restricted = safe_v < vmax;
+        // Tooltip strings for each calculated column
+        let tip_radius_f = 'R = (125 \u00d7 c\u00b2) / v'; let tip_radius_c = radius === Infinity ? 'Straight track' : `R = (125 \u00d7 ${chord}\u00b2) / ${Math.abs(curveData[i].pro)}`; let tip_radius_r = radius === Infinity ? '\u221e' : fmt(radius) + ' m';
+        let tip_eq_vmax_f = 'Eq(Vmax) = (G × V²) / (127 × R)'; let tip_eq_vmax_c = radius === Infinity ? 'Straight Track' : `(${gauge} × ${vmax}²) / (127 × ${Math.round(radius)})`; let tip_eq_vmax_r = radius === Infinity ? '0 mm' : fmt(eq_cant_vmax) + ' mm';
+        let tip_eq_vslow_f = 'Eq(Vslow) = (G × V²) / (127 × R)'; let tip_eq_vslow_c = radius === Infinity ? 'Straight Track' : `(${gauge} × ${vslow}²) / (127 × ${Math.round(radius)})`; let tip_eq_vslow_r = radius === Infinity ? '0 mm' : fmt(eq_cant_vslow) + ' mm';
+        let tip_cd_f = 'Cd = |Eq(Vmax) - SE|'; let tip_cd_c = radius === Infinity ? 'Straight Track' : `|${fmt(eq_cant_vmax)} - ${ca}|`; let tip_cd_r = radius === Infinity ? '0 mm' : fmt(cd) + ' mm';
+        let tip_ce_f = 'Cex = SE - Eq(Vslow)'; let tip_ce_c = radius === Infinity ? 'Straight Track' : `${ca} - ${fmt(eq_cant_vslow)}`; let tip_ce_r = radius === Infinity ? '0 mm' : fmt(ce) + ' mm';
+        let tip_grad_f = 'Cant Grad = 1 : (L × 1000 / ΔCant)'; let tip_grad_c = (i === 0 || delta_ca === 0) ? 'No cant change' : `1 : (${dist_between_stns} × 1000 / ${Math.round(delta_ca)})`; let tip_grad_r = (i === 0 || delta_ca === 0) ? '-' : '1 : ' + Math.round(cant_grad_val);
+        let tip_rca_f = 'Rca = (ΔCant × V) / (3.6 × L)'; let tip_rca_c = (i === 0 || delta_ca === 0) ? 'No cant change' : `(${Math.round(delta_ca)} × ${actual_speed}) / (3.6 × ${dist_between_stns})`; let tip_rca_r = (i === 0 || delta_ca === 0) ? '0 mm/s' : fmt(rca) + ' mm/s';
+        let tip_rcd_f = 'Rcd = (ΔCd × V) / (3.6 × L)'; let tip_rcd_c = (i === 0) ? 'First station' : `(${fmt(typeof delta_cd_final !== 'undefined' ? delta_cd_final : 0)} × ${actual_speed}) / (3.6 × ${dist_between_stns})`; let tip_rcd_r = (i === 0) ? '0 mm/s' : fmt(rcd) + ' mm/s';
+        let tip_safe_f = '';
+        let tip_safe_c = '';
+        let tip_safe_r = (safe_v === theoretical_max ? "300.00" : safe_v.toFixed(2)) + ' km/h';
+
+        if (radius !== Infinity) {
+            tip_safe_f = 'IRPWM: V = 0.2695 \u00d7 \u221a(R \u00d7 (Ca + Cd_max))';
+            tip_safe_c = `V = 0.2695 \u00d7 \u221a(${Math.round(radius)} \u00d7 (${Math.abs(signed_ca)} + ${max_cd})) = ${v_irpwm.toFixed(2)} km/h`;
+        } else {
+            tip_safe_f = 'Straight Track';
+            tip_safe_c = 'No restriction';
+        }
+
+        if (safe_v_limit_reason === "Rcd") {
+            tip_safe_f += '<br/>Rcd Limit (Exact dynamic calculation)';
+            tip_safe_c += `<br/><br/><strong>Rcd Restriction:</strong><br/>`;
+            if (r.rcd_fail) {
+                tip_safe_c += `\u274C Try V = ${r.rcd_fail.v} km/h:<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Eq Cant = ${fmt(r.rcd_fail.eq_i)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Cd = |${fmt(r.rcd_fail.eq_i)} - ${ca}| = ${fmt(r.rcd_fail.cd)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;\u0394Cd = ${fmt(r.rcd_fail.delta_cd)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Rcd = (${fmt(r.rcd_fail.delta_cd)} \u00d7 ${r.rcd_fail.v}) / (3.6 \u00d7 ${dist_between_stns}) = ${fmt(r.rcd_fail.rcd)} (> ${rcd_limit})<br/>`;
+            }
+            if (r.rcd_pass) {
+                tip_safe_c += `\u2705 Try V = ${r.rcd_pass.v} km/h:<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Eq Cant = ${fmt(r.rcd_pass.eq_i)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Cd = |${fmt(r.rcd_pass.eq_i)} - ${ca}| = ${fmt(r.rcd_pass.cd)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;\u0394Cd = ${fmt(r.rcd_pass.delta_cd)} mm<br/>`;
+                tip_safe_c += `&nbsp;&nbsp;Rcd = (${fmt(r.rcd_pass.delta_cd)} \u00d7 ${r.rcd_pass.v}) / (3.6 \u00d7 ${dist_between_stns}) = ${fmt(r.rcd_pass.rcd)} (\u2264 ${rcd_limit})`;
+            }
+        } else if (safe_v_limit_reason === "Rca") {
+            tip_safe_f += '<br/>Rca Limit: V = (Rca_limit \u00d7 3.6 \u00d7 L) / \u0394Cant';
+            tip_safe_c += `<br/><br/><strong>Rca Restriction:</strong><br/>V = (${rca_limit} \u00d7 3.6 \u00d7 ${dist_between_stns}) / ${Math.abs(delta_ca)}`;
+        } else if (safe_v_limit_reason === "Cd" && safe_v < vmax) {
+            tip_safe_f += '<br/>Cant Deficiency Limit Reached';
+            tip_safe_c += `<br/><br/><strong>Cd Restriction:</strong><br/>Restricted by Cd limit of ${max_cd} mm`;
+        }
+        let statusHtml = is_restricted 
+            ? `<span style="color: #ef4444;" title="Restricted Speed"><i class="fa-solid fa-triangle-exclamation"></i> Speed Restricted</span>`
+            : '<span style="color: #10b981;"><i class="fa-solid fa-check"></i> OK</span>';
+            
+        html += `
+            <tr style="${is_restricted ? 'background: rgba(245, 158, 11, 0.1);' : ''}">
+                <td>${r.stn}</td>
+                <td>${fmt(r.pro)}</td>
+                <td class="k-tip" data-ktitle="Radius (m)" data-kformula="${tip_radius_f}" data-kcalc="${tip_radius_c}" data-kresult="${tip_radius_r}">${fmt(radius)}</td>
+                <td class="k-tip" data-ktitle="Eq. Cant at Vmax" data-kformula="${tip_eq_vmax_f}" data-kcalc="${tip_eq_vmax_c}" data-kresult="${tip_eq_vmax_r}">${fmt(eq_cant_vmax)}</td>
+                <td class="k-tip" data-ktitle="Eq. Cant at Vslow" data-kformula="${tip_eq_vslow_f}" data-kcalc="${tip_eq_vslow_c}" data-kresult="${tip_eq_vslow_r}">${fmt(eq_cant_vslow)}</td>
+                <td class="k-cant-cell" data-stn-idx="${i}" data-ktitle="Proposed SE (Cant)" data-kformula="Optimizer: max cant within 1:${cant_grad_limit} gradient limit that maximises safe speed up to Vmax" data-kcalc="Circular: next 5mm above min required. Transition: linear interpolation." data-kresult="${ca} mm" style="padding: 2px 4px;">
+                    <div style="display:flex;align-items:center;gap:3px;justify-content:center;">
+                        <div style="display:flex;flex-direction:column;gap:1px;">
+                            <button class="k-cant-btn" data-idx="${i}" data-delta="5" title="+5mm" style="font-size:9px;padding:0 3px;line-height:1.4;background:rgba(99,179,237,0.15);border:1px solid rgba(99,179,237,0.3);color:#93c5fd;border-radius:3px;cursor:pointer;">+5</button>
+                            <button class="k-cant-btn" data-idx="${i}" data-delta="-5" title="-5mm" style="font-size:9px;padding:0 3px;line-height:1.4;background:rgba(99,179,237,0.15);border:1px solid rgba(99,179,237,0.3);color:#93c5fd;border-radius:3px;cursor:pointer;">-5</button>
+                        </div>
+                        <span class="k-cant-val" data-idx="${i}" style="color:${window.kCantOverrides && window.kCantOverrides.hasOwnProperty(i)?'#fbbf24':'#3b82f6'};font-weight:bold;min-width:28px;text-align:center;cursor:pointer;" title="Click to edit">${ca}</span>
+                        <div style="display:flex;flex-direction:column;gap:1px;">
+                            <button class="k-cant-btn" data-idx="${i}" data-delta="1" title="+1mm" style="font-size:9px;padding:0 3px;line-height:1.4;background:rgba(99,179,237,0.1);border:1px solid rgba(99,179,237,0.2);color:#64748b;border-radius:3px;cursor:pointer;">+1</button>
+                            <button class="k-cant-btn" data-idx="${i}" data-delta="-1" title="-1mm" style="font-size:9px;padding:0 3px;line-height:1.4;background:rgba(99,179,237,0.1);border:1px solid rgba(99,179,237,0.2);color:#64748b;border-radius:3px;cursor:pointer;">-1</button>
+                        </div>
+                        ${window.kCantOverrides && window.kCantOverrides.hasOwnProperty(i) ? '<button class="k-cant-reset" data-idx="'+i+'" title="Reset to auto" style="font-size:9px;padding:0 2px;line-height:1.4;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;border-radius:3px;cursor:pointer;">✕</button>' : ''}
+                    </div>
+                </td>
+                <td class="k-tip" data-ktitle="Cant Deficiency (Cd)" data-kformula="${tip_cd_f}" data-kcalc="${tip_cd_c}" data-kresult="${tip_cd_r}">${fmt(cd)}</td>
+                <td class="k-tip" data-ktitle="Cant Excess (Cex)" data-kformula="${tip_ce_f}" data-kcalc="${tip_ce_c}" data-kresult="${tip_ce_r}">${fmt(ce)}</td>
+                <td class="k-tip" data-ktitle="Cant Gradient" data-kformula="${tip_grad_f}" data-kcalc="${tip_grad_c}" data-kresult="${tip_grad_r}">${cant_grad_val === Infinity ? '-' : '1:' + Math.round(cant_grad_val)}</td>
+                <td class="k-tip" data-ktitle="Rate of Change of Cant (Rca)" data-kformula="${tip_rca_f}" data-kcalc="${tip_rca_c}" data-kresult="${tip_rca_r}">${fmt(rca)}</td>
+                <td class="k-tip" data-ktitle="Rate of Change of Cant Deficiency (Rcd)" data-kformula="${tip_rcd_f}" data-kcalc="${tip_rcd_c}" data-kresult="${tip_rcd_r}">${fmt(rcd)}</td>
+                <td class="k-tip" style="${is_restricted ? 'color: #ef4444; font-weight: bold;' : 'color: #10b981; font-weight: bold;'}" data-ktitle="Safe Speed" data-kformula="${tip_safe_f}" data-kcalc="${tip_safe_c}" data-kresult="${tip_safe_r}">${safe_v === theoretical_max ? "300.00" : safe_v.toFixed(2)}</td>
+                <td>${statusHtml}</td>
+            </tr>
+        `;
+    }
+    
+    tbody.innerHTML = html;
+    window.globalProposedSE = signed_ca_arr;
+}
+// Redesign button listener
+const btnRedesignCant = document.getElementById('btn-redesign-cant');
+if (btnRedesignCant) {
+    btnRedesignCant.addEventListener('click', () => {
+        if (typeof renderKinematics === 'function' && curveData.length > 0) {
+            renderKinematics();
+        }
+    });
+
+
+// ── Kinematics Manual Cant Override Logic ─────────────────────────────────
+(function() {
+    const kTable = document.getElementById('kinematics-table');
+    const resetBtn = document.getElementById('btn-reset-cant-overrides');
+
+    function updateResetBtnVisibility() {
+        if (!resetBtn) return;
+        const hasOverrides = Object.keys(window.kCantOverrides).length > 0;
+        resetBtn.style.display = hasOverrides ? 'block' : 'none';
+    }
+
+    function applyOverrideAndRefresh(idx, newVal) {
+        window.kCantOverrides[idx] = newVal;
+        updateResetBtnVisibility();
+        if (typeof renderKinematics === 'function') renderKinematics();
+    }
+
+    if (kTable) {
+        kTable.addEventListener('click', function(e) {
+            // Reset single row
+            const resetOne = e.target.closest('.k-cant-reset');
+            if (resetOne) {
+                const idx = parseInt(resetOne.getAttribute('data-idx'));
+                delete window.kCantOverrides[idx];
+                updateResetBtnVisibility();
+                if (typeof renderKinematics === 'function') renderKinematics();
+                return;
+            }
+
+            // Click on +/- buttons
+            const btnInc = e.target.closest('.k-cant-btn');
+            if (btnInc) {
+                const idx = parseInt(btnInc.getAttribute('data-idx'));
+                const delta = parseInt(btnInc.getAttribute('data-delta'));
+                
+                const row = kTable.querySelectorAll('tbody tr')[idx];
+                const versineCell = row ? row.cells[1] : null;
+                const versine = versineCell ? parseFloat(versineCell.textContent) : 0;
+                const sign = versine < 0 ? -1 : 1;
+                
+                const currentOverride = window.kCantOverrides[idx];
+                let currentVal = 0;
+                if (currentOverride !== undefined) {
+                    currentVal = Math.abs(currentOverride);
+                } else {
+                    const span = row.querySelector('.k-cant-val');
+                    currentVal = span ? parseInt(span.textContent) || 0 : 0;
+                }
+                
+                let newVal = Math.max(0, Math.min(185, currentVal + delta));
+                applyOverrideAndRefresh(idx, newVal * sign);
+                return;
+            }
+
+            // Click on value span to enter edit mode with spinner arrows
+            const valSpan = e.target.closest('.k-cant-val');
+            if (valSpan) {
+                const idx = parseInt(valSpan.getAttribute('data-idx'));
+                const current = parseInt(valSpan.textContent) || 0;
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.value = current;
+                input.min = '0';
+                input.max = '185';
+                input.style.cssText = 'width:55px;font-size:12px;font-weight:bold;text-align:center;background:rgba(15,23,42,0.95);border:1.5px solid #3b82f6;color:#fff;border-radius:4px;padding:2px 4px;outline:none;';
+                valSpan.replaceWith(input);
+                input.focus();
+                input.select();
+
+                let committed = false;
+                function commit() {
+                    if (committed) return;
+                    committed = true;
+                    let newVal = Math.max(0, Math.min(185, parseInt(input.value) || 0));
+                    const row = kTable.querySelectorAll('tbody tr')[idx];
+                    const versineCell = row ? row.cells[1] : null;
+                    const versine = versineCell ? parseFloat(versineCell.textContent) : 0;
+                    const sign = versine < 0 ? -1 : 1;
+                    applyOverrideAndRefresh(idx, newVal * sign);
+                }
+
+                input.addEventListener('change', commit);
+                input.addEventListener('blur', commit);
+                input.addEventListener('keydown', function(ev) {
+                    if (ev.key === 'Enter') { commit(); ev.preventDefault(); }
+                    if (ev.key === 'Escape') {
+                        committed = true;
+                        if (typeof renderKinematics === 'function') renderKinematics();
+                    }
+                });
+            }
+        });
+    }
+
+    // Global Reset button
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function() {
+            window.kCantOverrides = {};
+            updateResetBtnVisibility();
+            if (typeof renderKinematics === 'function') renderKinematics();
+        });
+    }
+
+    updateResetBtnVisibility();
+})();
+
+}
+
+// Attach kinematics update to main recalculate cycle
+const oldRenderTable = renderTable;
+renderTable = function() {
+    oldRenderTable();
+    if (typeof renderKinematics === 'function') {
+        renderKinematics();
+    }
+};
+
+const btnExportKinematics = document.getElementById('btn-export-kinematics');
+if (btnExportKinematics) {
+    btnExportKinematics.addEventListener('click', async () => {
+        if (!curveData || curveData.length === 0) return;
+        
+        const tbody = document.querySelector('#kinematics-table tbody');
+        if (!tbody) return;
+        
+        let exportData = [];
+        const rows = tbody.querySelectorAll('tr');
+        rows.forEach(row => {
+            if (row.classList.contains('empty-state')) return;
+            let rowData = {};
+            const cols = row.querySelectorAll('td');
+            if (cols.length >= 13) {
+                rowData.stn = cols[0].innerText;
+                rowData.versine = cols[1].innerText;
+                rowData.radius = cols[2].innerText;
+                rowData.eqVmax = cols[3].innerText;
+                rowData.eqVslow = cols[4].innerText;
+                const span = cols[5].querySelector('.k-cant-val');
+                rowData.proposedCant = span ? span.innerText : cols[5].innerText;
+                rowData.cantDef = cols[6].innerText;
+                rowData.cantExc = cols[7].innerText;
+                rowData.cantGrad = cols[8].innerText;
+                rowData.rca = cols[9].innerText;
+                rowData.rcd = cols[10].innerText;
+                rowData.safeSpeed = cols[11].innerText;
+                rowData.status = cols[12].innerText.includes('OK') ? 'OK' : (cols[12].innerText.includes('Speed Restricted') ? 'Speed Restricted' : 'Error');
+                exportData.push(rowData);
+            }
+        });
+        
+        if (exportData.length > 0) {
+            if (window.electronAPI && window.electronAPI.exportKinematicsExcel) {
+                const response = await window.electronAPI.exportKinematicsExcel(exportData);
+                if (response && response.success) {
+                    showToast("Kinematics Excel exported successfully.");
+                } else if (response && !response.canceled) {
+                    showStatus(`Export failed: ${response.error}`, "error");
+                }
+            } else {
+                showStatus("Export failed: Kinematics Excel API not available", "error");
+            }
+        }
+    });
+}
