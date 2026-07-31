@@ -123,7 +123,7 @@ app.whenReady().then(() => {
         try {
             if (!app.isPackaged) {
                 // Simulate an update in Dev mode for testing
-                setTimeout(() => { if(mainWindow && mainWindow.webContents) mainWindow.webContents.send('update-not-available'); }, 1500);
+                setTimeout(() => { if(mainWindow && mainWindow.webContents) mainWindow.webContents.send('update-available', '1.5.0'); }, 1500);
                 return { success: true };
             }
             await autoUpdater.checkForUpdates();
