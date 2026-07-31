@@ -386,6 +386,7 @@ body {
 /* Data Table Grid & Horizontal Scroll */
 .data-grid-card {
     flex: 1;
+    flex-shrink: 1;
     min-height: 0;
     min-width: 0;
 }
