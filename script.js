@@ -44,7 +44,7 @@ function switchTab(activeBtnId, activeContentId) {
     // Hide all contents and deactivate all buttons
     document.querySelectorAll('.main-tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelectorAll('.main-content-tab').forEach(c => {
-        c.style.display = 'none';
+        c.style.display = '';
         c.classList.remove('active');
     });
     
@@ -53,7 +53,7 @@ function switchTab(activeBtnId, activeContentId) {
     const content = document.getElementById(activeContentId);
     if (btn) btn.classList.add('active');
     if (content) {
-        content.style.display = 'block';
+        content.style.display = '';
         content.classList.add('active');
     }
     
