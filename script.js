@@ -780,15 +780,10 @@ function renderTable() {
                 e.preventDefault();
                 targetRow = idx + 1;
             } else if (key === 'ArrowLeft') {
-                // Only navigate left if caret is at the start of the input
-                if (input.selectionStart !== 0 || input.selectionEnd !== 0) return;
                 e.preventDefault();
                 targetCol = colIdx - 1;
                 if (targetCol < 0) { targetCol = EDITABLE_COLS.length - 1; targetRow = idx - 1; }
             } else if (key === 'ArrowRight') {
-                // Only navigate right if caret is at the end of the input
-                const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
-                if (!atEnd) return;
                 e.preventDefault();
                 targetCol = colIdx + 1;
                 if (targetCol >= EDITABLE_COLS.length) { targetCol = 0; targetRow = idx + 1; }
