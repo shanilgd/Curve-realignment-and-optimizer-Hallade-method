@@ -754,6 +754,70 @@ function renderTable() {
             renderTable();
         });
     });
+
+    // ── Excel-style arrow key navigation ──────────────────────────────────────
+    // Editable columns in left-to-right order (matches DOM column order)
+    const EDITABLE_COLS = ['cell-exg', 'cell-pro', 'cell-max-in', 'cell-max-out'];
+
+    document.querySelectorAll('.cell-input').forEach(input => {
+        input.addEventListener('keydown', (e) => {
+            const key = e.key;
+            if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab'].includes(key)) return;
+
+            // Determine current position
+            const idx = parseInt(input.dataset.idx);           // row index
+            const colClass = EDITABLE_COLS.find(c => input.classList.contains(c));
+            if (!colClass) return;
+            const colIdx = EDITABLE_COLS.indexOf(colClass);    // column index
+
+            let targetRow = idx;
+            let targetCol = colIdx;
+
+            if (key === 'ArrowUp') {
+                e.preventDefault();
+                targetRow = idx - 1;
+            } else if (key === 'ArrowDown' || key === 'Enter') {
+                e.preventDefault();
+                targetRow = idx + 1;
+            } else if (key === 'ArrowLeft') {
+                // Only navigate left if caret is at the start of the input
+                if (input.selectionStart !== 0 || input.selectionEnd !== 0) return;
+                e.preventDefault();
+                targetCol = colIdx - 1;
+                if (targetCol < 0) { targetCol = EDITABLE_COLS.length - 1; targetRow = idx - 1; }
+            } else if (key === 'ArrowRight') {
+                // Only navigate right if caret is at the end of the input
+                const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+                if (!atEnd) return;
+                e.preventDefault();
+                targetCol = colIdx + 1;
+                if (targetCol >= EDITABLE_COLS.length) { targetCol = 0; targetRow = idx + 1; }
+            } else if (key === 'Tab') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    targetCol = colIdx - 1;
+                    if (targetCol < 0) { targetCol = EDITABLE_COLS.length - 1; targetRow = idx - 1; }
+                } else {
+                    targetCol = colIdx + 1;
+                    if (targetCol >= EDITABLE_COLS.length) { targetCol = 0; targetRow = idx + 1; }
+                }
+            }
+
+            // Clamp to valid rows
+            if (targetRow < 0 || targetRow >= curveData.length) return;
+
+            const targetInput = tableBody.querySelector(
+                `input.${EDITABLE_COLS[targetCol]}[data-idx="${targetRow}"]`
+            );
+            if (targetInput) {
+                targetInput.focus();
+                targetInput.select();
+                // Scroll the cell into view smoothly if outside the visible area
+                targetInput.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+            }
+        });
+    });
+    // ──────────────────────────────────────────────────────────────────────────
 }
 
 // Inline updates of row values without re-rendering the entire table (keeps input focus)
