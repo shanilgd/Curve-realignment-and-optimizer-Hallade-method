@@ -165,7 +165,7 @@ function initCharts() {
                     borderColor: '#f87171',
                     backgroundColor: 'rgba(248, 113, 113, 0.1)',
                     borderWidth: 2,
-                    tension: 0.3,
+                    tension: 0,       // straight lines between stations — no artificial bumps/dips from spline interpolation
                     pointRadius: 0,
                     pointHoverRadius: 6,
                     fill: false
@@ -176,7 +176,7 @@ function initCharts() {
                     borderColor: '#60a5fa',
                     backgroundColor: 'rgba(96, 165, 250, 0.1)',
                     borderWidth: 3,
-                    tension: 0.3,
+                    tension: 0,       // straight lines between stations — no artificial bumps/dips from spline interpolation
                     pointRadius: 0,
                     pointHoverRadius: 6,
                     fill: false
@@ -214,7 +214,7 @@ function initCharts() {
                     borderColor: '#3b82f6',
                     backgroundColor: 'rgba(59, 130, 246, 0.1)',
                     borderWidth: 3,
-                    tension: 0.3,
+                    tension: 0,       // straight lines between stations — no spline overshoot
                     pointRadius: 0,
                     pointHoverRadius: 6,
                     fill: true
