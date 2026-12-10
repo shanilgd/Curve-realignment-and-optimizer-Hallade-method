@@ -14,13 +14,336 @@ class NumpyEncoder(json.JSONEncoder):
         return super(NumpyEncoder, self).default(obj)
 
 import numpy as np
-from scipy.optimize import linprog, minimize
+from scipy.optimize import linprog, minimize, LinearConstraint, Bounds
 from scipy.sparse import lil_matrix
 
 def calc_slew_matrix(N):
     L_mat = np.tril(np.ones((N, N)))
     L_shift = np.tril(np.ones((N, N)), -1)
     return -2.0 * L_shift @ L_mat
+
+def _independent_eq_rows(A_eq, b_eq, tol=1e-10):
+    """Prune linearly dependent equality rows so SLSQP/trust-constr never hits a singular KKT subproblem."""
+    if A_eq.shape[0] == 0:
+        return A_eq, b_eq
+    kept_A = []
+    kept_b = []
+    Q = np.zeros((A_eq.shape[1], 0))
+    for i in range(A_eq.shape[0]):
+        row = A_eq[i]
+        norm = np.linalg.norm(row)
+        if norm < tol:
+            continue
+        r_norm = row / norm
+        if Q.shape[1] == 0:
+            Q = r_norm.reshape(-1, 1)
+            kept_A.append(row)
+            kept_b.append(b_eq[i])
+        else:
+            proj = r_norm - Q @ (Q.T @ r_norm)
+            proj_norm = np.linalg.norm(proj)
+            if proj_norm > 1e-8:
+                Q = np.hstack([Q, (proj / proj_norm).reshape(-1, 1)])
+                kept_A.append(row)
+                kept_b.append(b_eq[i])
+    if not kept_A:
+        return np.zeros((0, A_eq.shape[1])), np.zeros(0)
+    return np.vstack(kept_A), np.array(kept_b)
+
+
+def solve_l2(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z):
+    """
+    True Quadratic L2 Smoothness Solver for 'l2' (Gentle Slew) and 'hard' (Design Mode).
+    Minimizes sum((D2 v_pro)^2) + 0.01 * sum((D1 v_pro)^2) + w_slew * sum(slew^2)
+    subject to exact Hallade closure, locked versines, Design Mode circular flats,
+    per-station / global slew limits, and max versine gradient limits.
+    """
+    mode = data.get("mode", "l2")
+    limit = data.get("slew_limit")
+    max_slew_in = data.get("max_slew_in", [])
+    max_slew_out = data.get("max_slew_out", [])
+    max_grad = data.get("max_gradient")
+    circ_ranges = data.get("circ_ranges", []) if mode == "hard" else []
+
+    M_slew = calc_slew_matrix(N)
+
+    # Eliminate locked variables cleanly so locks are satisfied to exact machine precision
+    v_base = np.zeros(N, dtype=float)
+    free_mask_full = np.zeros(N, dtype=bool)
+    free_mask_full[active_indices] = True
+    for i in range(N):
+        if i < len(locked) and locked[i] is not None:
+            v_base[i] = float(locked[i])
+            free_mask_full[i] = False
+
+    free_indices = np.where(free_mask_full)[0]
+    n_free = len(free_indices)
+
+    # Trivial case: every active station is locked
+    if n_free == 0:
+        final_slew = M_slew @ (v_base - v_ex)
+        return {
+            "success": True,
+            "v_pro": [round(float(x), 4) for x in v_base],
+            "slew": [float(x) for x in np.round(final_slew, 2)],
+            "max_slew": float(np.max(np.abs(final_slew))),
+            "smoothness": round(float(np.sum(np.abs(np.diff(v_base)))), 2) if N > 1 else 0.0,
+            "limit_used": float(limit) if limit is not None else None
+        }
+
+    Z_free = np.zeros((N, n_free), dtype=float)
+    for j, idx in enumerate(free_indices):
+        Z_free[idx, j] = 1.0
+
+    SZ_f = M_slew @ Z_free
+    s_base = M_slew @ (v_base - v_ex)  # slew = SZ_f @ x_free + s_base
+
+    # Variable bounds for unlocked active stations
+    v_cap = max(300.0, float(np.max(np.abs(v_ex))) + 100.0)
+    lb = np.full(n_free, -v_cap, dtype=float)
+    ub = np.full(n_free, v_cap, dtype=float)
+
+    # Slew bounds (exact per-station convention matching existing solver)
+    has_per_stn_lim = any(
+        (i < len(max_slew_in) and max_slew_in[i] is not None) or
+        (i < len(max_slew_out) and max_slew_out[i] is not None)
+        for i in range(N)
+    )
+    use_slew_constraints = (limit is not None) or has_per_stn_lim
+    slew_lb = np.full(N, -9999.0, dtype=float)
+    slew_ub = np.full(N, 9999.0, dtype=float)
+    if use_slew_constraints:
+        stn_default = abs(float(limit)) if limit is not None else 9999.0
+        for i in range(N):
+            l_in = abs(float(max_slew_in[i])) if (i < len(max_slew_in) and max_slew_in[i] is not None) else stn_default
+            l_out = abs(float(max_slew_out[i])) if (i < len(max_slew_out) and max_slew_out[i] is not None) else stn_default
+            is_rh = (v_ex[i] >= 0) if abs(v_ex[i]) > 5.0 else (sum_ex >= 0)
+            slew_lb[i] = -l_in if is_rh else -l_out
+            slew_ub[i] = l_out if is_rh else l_in
+
+    # Equality constraints: Hallade area & moment closure + hard Design Mode plateaus
+    w_full = np.arange(N, 0, -1, dtype=float)
+    eq_rows = [np.ones(n_free), w_full[free_indices]]
+    eq_vals = [float(sum_ex - np.sum(v_base)), float(w_sum_ex - np.dot(w_full, v_base))]
+    hard_pairs = []
+    if mode == "hard":
+        free_lookup = {idx: j for j, idx in enumerate(free_indices)}
+        for c_start, c_end in circ_ranges:
+            for i in range(int(c_start), int(c_end)):
+                if i < 0 or i + 1 >= N:
+                    continue
+                hard_pairs.append((i, i + 1))
+                j1 = free_lookup.get(i)
+                j2 = free_lookup.get(i + 1)
+                if j1 is None and j2 is None:
+                    if abs(v_base[i] - v_base[i + 1]) > 1e-4:
+                        return {
+                            "success": False,
+                            "error": "Design Mode range conflicts with manually locked versines."
+                        }
+                else:
+                    row = np.zeros(n_free)
+                    rhs = v_base[i + 1] - v_base[i]
+                    if j1 is not None:
+                        row[j1] = 1.0
+                    if j2 is not None:
+                        row[j2] = -1.0
+                    eq_rows.append(row)
+                    eq_vals.append(rhs)
+
+    A_eq_raw = np.vstack(eq_rows)
+    b_eq_raw = np.array(eq_vals, dtype=float)
+
+    # First & second difference operators
+    if N >= 2:
+        D1 = np.zeros((N - 1, N), dtype=float)
+        for i in range(N - 1):
+            D1[i, i] = -1.0
+            D1[i, i + 1] = 1.0
+        D1_f = D1 @ Z_free
+        d1_base = D1 @ v_base
+    else:
+        D1_f = np.zeros((0, n_free), dtype=float)
+        d1_base = np.zeros(0, dtype=float)
+
+    if N >= 3:
+        D2 = np.zeros((N - 2, N), dtype=float)
+        for i in range(N - 2):
+            D2[i, i] = 1.0
+            D2[i, i + 1] = -2.0
+            D2[i, i + 2] = 1.0
+        D2_f = D2 @ Z_free
+        d2_base = D2 @ v_base
+    else:
+        D2_f = np.zeros((0, n_free), dtype=float)
+        d2_base = np.zeros(0, dtype=float)
+
+    # Step 1: Deterministic feasibility check & smooth warm-start via HiGHS LP (sparse)
+    n_u2 = max(0, N - 2)
+    n_lp = n_free + n_u2
+    c_lp = np.zeros(n_lp, dtype=float)
+    if n_u2 > 0:
+        c_lp[n_free:] = 1.0
+
+    A_eq_lp = lil_matrix((A_eq_raw.shape[0], n_lp))
+    A_eq_lp[:, :n_free] = A_eq_raw
+
+    n_ub_lp = 2 * n_u2 + (2 * N if use_slew_constraints else 0) + (2 * max(0, N - 1) if (max_grad is not None and N >= 2) else 0)
+    A_ub_lp = lil_matrix((n_ub_lp, n_lp))
+    b_ub_lp = np.zeros(n_ub_lp, dtype=float)
+    r = 0
+    for i in range(n_u2):
+        # D2_f[i] x - U2_i <= -d2_base[i]
+        for j_col in np.nonzero(D2_f[i])[0]:
+            A_ub_lp[r, j_col] = D2_f[i, j_col]
+        A_ub_lp[r, n_free + i] = -1.0
+        b_ub_lp[r] = -d2_base[i]
+        r += 1
+        # -D2_f[i] x - U2_i <= d2_base[i]
+        for j_col in np.nonzero(D2_f[i])[0]:
+            A_ub_lp[r, j_col] = -D2_f[i, j_col]
+        A_ub_lp[r, n_free + i] = -1.0
+        b_ub_lp[r] = d2_base[i]
+        r += 1
+
+    if use_slew_constraints:
+        for i in range(N):
+            for j_col in np.nonzero(SZ_f[i])[0]:
+                val = SZ_f[i, j_col]
+                A_ub_lp[r, j_col] = val
+                A_ub_lp[r + 1, j_col] = -val
+            b_ub_lp[r] = slew_ub[i] - s_base[i]
+            b_ub_lp[r + 1] = -slew_lb[i] + s_base[i]
+            r += 2
+
+    if max_grad is not None and N >= 2:
+        mg = abs(float(max_grad))
+        for i in range(N - 1):
+            for j_col in np.nonzero(D1_f[i])[0]:
+                val = D1_f[i, j_col]
+                A_ub_lp[r, j_col] = val
+                A_ub_lp[r + 1, j_col] = -val
+            b_ub_lp[r] = mg - d1_base[i]
+            b_ub_lp[r + 1] = mg + d1_base[i]
+            r += 2
+
+    bnds_lp = list(zip(lb, ub)) + [(0.0, None)] * n_u2
+    res_lp = linprog(
+        c_lp,
+        A_ub=A_ub_lp.tocsc() if n_ub_lp > 0 else None,
+        b_ub=b_ub_lp if n_ub_lp > 0 else None,
+        A_eq=A_eq_lp.tocsc(),
+        b_eq=b_eq_raw,
+        bounds=bnds_lp,
+        method="highs"
+    )
+    if not res_lp.success:
+        return {
+            "success": False,
+            "error": "Optimization failed to find a feasible solution. Try relaxing slew limit, max gradient, or locked versines."
+        }
+
+    x0 = np.clip(res_lp.x[:n_free], lb, ub)
+
+    # Step 2: True Quadratic Smoothness optimization (SLSQP + trust-constr fallback)
+    A_eq, b_eq = _independent_eq_rows(A_eq_raw, b_eq_raw)
+
+    w_d1 = 0.01
+    # When user specifies a global slew limit, allow full use of that budget for maximum smoothness (1e-6 tie-breaker);
+    # When blank (Auto), use 3e-4 slew regularization to balance gentle slew with long-stretch smoothing.
+    w_slew = 1e-6 if (limit is not None) else 3e-4
+
+    def obj(x):
+        d2 = D2_f @ x + d2_base
+        d1 = D1_f @ x + d1_base
+        sl = SZ_f @ x + s_base
+        return float(np.dot(d2, d2) + w_d1 * np.dot(d1, d1) + w_slew * np.dot(sl, sl))
+
+    def jac(x):
+        d2 = D2_f @ x + d2_base
+        d1 = D1_f @ x + d1_base
+        sl = SZ_f @ x + s_base
+        return 2.0 * (D2_f.T @ d2 + w_d1 * (D1_f.T @ d1) + w_slew * (SZ_f.T @ sl))
+
+    cons = []
+    if A_eq.shape[0] > 0:
+        cons.append(LinearConstraint(A_eq, b_eq, b_eq))
+    if use_slew_constraints:
+        cons.append(LinearConstraint(SZ_f, slew_lb - s_base, slew_ub - s_base))
+    if max_grad is not None and N >= 2:
+        mg = abs(float(max_grad))
+        cons.append(LinearConstraint(D1_f, -mg - d1_base, mg - d1_base))
+
+    def verify_solution(x_cand):
+        vp = np.round(v_base + Z_free @ x_cand, 4)
+        if abs(np.sum(vp - v_ex)) > 0.05:
+            return False, "closure_sum"
+        sl = M_slew @ (vp - v_ex)
+        if abs(sl[-1]) > 0.15:
+            return False, "closure_slew"
+        for i in range(N):
+            if i < len(locked) and locked[i] is not None:
+                if abs(vp[i] - float(locked[i])) > 0.01:
+                    return False, f"lock_{i}"
+        for i1, i2 in hard_pairs:
+            if abs(vp[i1] - vp[i2]) > 0.02:
+                return False, f"hard_{i1}"
+        if use_slew_constraints:
+            if np.any(sl < slew_lb - 0.15) or np.any(sl > slew_ub + 0.15):
+                return False, "slew_bound"
+        if max_grad is not None and N >= 2:
+            if np.max(np.abs(np.diff(vp))) > abs(float(max_grad)) + 0.02:
+                return False, "max_grad"
+        return True, "ok"
+
+    x_best = None
+    warning_msg = None
+
+    res = minimize(
+        obj, x0, method="SLSQP", jac=jac,
+        bounds=list(zip(lb, ub)), constraints=cons,
+        options={"maxiter": 1500, "ftol": 1e-8}
+    )
+    ok_slsqp, _ = (verify_solution(res.x) if res.success else (False, "slsqp_status"))
+    if ok_slsqp:
+        x_best = res.x
+    else:
+        H = 2.0 * (D2_f.T @ D2_f + w_d1 * (D1_f.T @ D1_f) + w_slew * (SZ_f.T @ SZ_f))
+        res_tc = minimize(
+            obj, x0, method="trust-constr", jac=jac, hess=lambda _x: H,
+            bounds=Bounds(lb, ub), constraints=cons,
+            options={"maxiter": 800, "gtol": 1e-6, "xtol": 1e-6}
+        )
+        ok_tc, _ = verify_solution(res_tc.x)
+        if ok_tc and (res_tc.success or obj(res_tc.x) <= obj(x0)):
+            x_best = res_tc.x
+        elif ok_slsqp or (verify_solution(res.x)[0] and obj(res.x) <= obj(x0)):
+            x_best = res.x
+        else:
+            ok_lp, reason_lp = verify_solution(x0)
+            if ok_lp:
+                x_best = x0
+                warning_msg = "QP solver fell back to verified LP solution."
+            else:
+                return {"success": False, "error": f"Post-solve safety verification failed ({reason_lp})."}
+
+    current_x = np.round(v_base + Z_free @ x_best, 4)
+    final_slew = M_slew @ (current_x - v_ex)
+    final_max_slew = np.max(np.abs(final_slew))
+    smoothness_val = np.sum(np.abs(np.diff(current_x))) if N > 1 else 0.0
+
+    out = {
+        "success": True,
+        "v_pro": [float(x) for x in current_x],
+        "slew": [float(x) for x in np.round(final_slew, 2)],
+        "max_slew": float(final_max_slew),
+        "smoothness": round(float(smoothness_val), 2),
+        "limit_used": float(limit) if limit is not None else None
+    }
+    if warning_msg:
+        out["warning"] = warning_msg
+    return out
+
 
 def solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z):
     # Sparse LP Variables:
@@ -495,7 +818,10 @@ def main():
             w_active = w_full[active_indices]
             w_sum_ex = np.sum(w_full * v_ex)
         
-            output = solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
+            if mode in ("l2", "hard"):
+                output = solve_l2(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
+            else:
+                output = solve_l1(data, stns, v_ex, locked, N, active_indices, n_active, sum_ex, w_active, w_sum_ex, Z)
             
             print(json.dumps(output, cls=NumpyEncoder), flush=True)
         
