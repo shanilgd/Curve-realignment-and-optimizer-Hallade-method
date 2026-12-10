@@ -34,7 +34,7 @@
             <div class="header-main">
                 <h1>
                     <i class="fa-solid fa-road" style="color: #3b82f6;"></i> Curve Realignment Tool
-                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.5.0</span>
+                    <span class="version-tag">HALLADE METHOD</span> <span id="app-version-tag" style="font-size: 0.9rem; color: #94a3b8; font-weight: normal; margin-left: 10px;">v1.5.2</span>
                 </h1>
                 <p class="subtitle">High-Speed Railway Curve Realignment and Slew Optimizer</p>
             </div>
@@ -527,6 +527,8 @@
             <span class="close-modal" id="close-changelog">&times;</span>
             <h2><i class="fa-solid fa-clock-rotate-left"></i> Version History</h2>
                 <div id="changelog-list" class="changelog-item" style="max-height: 400px; overflow-y: auto; text-align: left; margin-top: 20px; line-height: 1.6;">
+                <p><strong>v1.5.2</strong> - Feature: Added Save Project / Open Project (`.crp`, `Ctrl+S` / `Ctrl+O`) to save and resume full curve sessions including locks, Design Mode ranges, kinematics cant overrides, and layout views. Fixed missing column headings in generated Excel template and added 5-column import support (`Stn No`, `Existing Versine`, `Proposed Versine`, `Max Slew In`, `Max Slew Out`). Upgraded Gentle Slew (`L2`) and Design Mode to true Quadratic L2 smoothness optimization for distributing compensations cleanly over longer stretches.</p>
+                <p><strong>v1.5.1</strong> - Fix: Enabled full Excel-style arrow key (`Up/Down/Left/Right`) and `Tab` cell navigation in the alignment grid. Tuned Versine diagram curve tension (`0.2`) to reduce artificial spline bumps between stations while preserving smooth `0.3` tension on the Slew diagram.</p>
                 <p><strong>v1.5.0</strong> - Feature: Added a complete Undo/Redo history system for the main calculation table, allowing safe experimentation with curve designs. Introduced a gorgeous, high-contrast Light/Dark Mode toggle to improve visibility for field users in bright sunlight. Enhanced various UI elements including tooltip legibility and interactive chart grid visibility.</p>
                 <p><strong>v1.4.1</strong> - Hotfix: Resolved a critical issue in Excel exports where Slew Arrows flipped incorrectly on reverse curves. The export engine now natively computes the global physical curve direction matching the UI. Overhauled the top panel UI to replace the abstract Total Variation metric with 'TOTAL SLEW EFFORT' (Total Track Shift in mm) for better relevance to tamping labor. Fixed UI rendering issues with the Slew Tooltip pointer events and restored the scrollable bounds of the Changelog modal.</p>
                 <p><strong>v1.4.0</strong> - Enhancement: Renamed "Hard Constrained Circular" to "Design Mode". Overhauled the optimization weighting for Design Mode to use Gentle Tracking (L2), ensuring beautifully smooth, parabolic entry and exit transitions that tie perfectly into mathematically precise circular geometry. Fix: Resolved an invisible UI overlap bug that prevented clicking on alignment tabs. Fix: Rewrote the Curve Layout zooming and panning renderer in true screen-space coordinates, completely eliminating UI freezing and lock-ups when zooming deeply into track data.</p>
@@ -558,7 +560,7 @@
             <h2><i class="fa-solid fa-star"></i> Credits</h2>
             <div style="margin: 20px 0; line-height: 1.6;">
                 <p><strong>Railway Curve Realignment Tool</strong></p>
-                <p>Version <span id="credits-version">1.5.0</span></p>
+                <p>Version <span id="credits-version">1.5.2</span></p>
                 <p style="margin-top: 10px;">Built by <strong>SHANIL G D (SSE PWAY)</strong> with Antigravity AI</p>
             </div>
         </div>
