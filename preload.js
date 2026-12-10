@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     readExcelData: (filePath) => ipcRenderer.invoke('read-excel-data', filePath),
     writeExcelData: (filePath, data, curveDirMode, curveNum) => ipcRenderer.invoke('write-excel-data', filePath, data, curveDirMode, curveNum),
     downloadTemplate: () => ipcRenderer.invoke('download-template'),
+    saveProject: (projectJson, defaultPath) => ipcRenderer.invoke('save-project', projectJson, defaultPath),
+    openProject: () => ipcRenderer.invoke('open-project'),
     checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
     downloadUpdate: () => ipcRenderer.invoke('download-update'),
     installUpdate: () => ipcRenderer.invoke('install-update'),

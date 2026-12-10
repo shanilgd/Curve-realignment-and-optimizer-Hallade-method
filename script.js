@@ -86,11 +86,14 @@ const contentKinematics = document.getElementById('content-kinematics');
 
 
 const btnGenerate = document.getElementById('btn-generate-table');
+const btnOpenProject = document.getElementById('btn-open-project');
+const btnSaveProject = document.getElementById('btn-save-project');
 const btnDownloadTemplate = document.getElementById('btn-download-template');
 const btnImportExcelHeader = document.getElementById('btn-import-excel');
 const btnExportExcel = document.getElementById('btn-export-excel');
 const btnClear = document.getElementById('btn-clear');
 const btnOptimize = document.getElementById('btn-optimize');
+let currentProjectPath = null;
 
 const tableFoot = document.getElementById('table-foot');
 const totalExgEl = document.getElementById('total-exg');
@@ -330,6 +333,7 @@ async function handleExcelImport() {
             maxOut: row.maxOut,
             locked: row.locked
         }));
+        currentProjectPath = null;
         
         recalculate();
         renderTable();
@@ -478,10 +482,8 @@ btnOptimize.addEventListener('click', async () => {
     }
 });
 
-// Clear Data
-btnClear.addEventListener('click', () => {
-    curveData = [];
-    tableBody.innerHTML = `<tr><td colspan="9" class="empty-state">No stations generated. Click "Browse & Import Excel" or "Generate Station Grid" to begin.</td></tr>`;
+function clearWorkspaceDisplay(preserveCantOverrides = false) {
+    tableBody.innerHTML = `<tr><td colspan="11" class="empty-state">No stations generated. Click "Import Excel" or "Generate Station Grid" to begin.</td></tr>`;
     btnOptimize.disabled = true;
     btnExportExcel.disabled = true;
     
@@ -515,14 +517,26 @@ btnClear.addEventListener('click', () => {
     drawLayout();
     
     // Clear Kinematics
-    window.kCantOverrides = {};
+    if (!preserveCantOverrides) window.kCantOverrides = {};
     if (typeof renderKinematics === 'function') renderKinematics();
     
     // Clear Tamping machine data
     tampingData = [];
     if (typeof renderTampingTable === 'function') renderTampingTable();
     const tampingBody = document.querySelector('#tamping-table tbody');
-    if (tampingBody) tampingBody.innerHTML = '<tr><td colspan="10" class="empty-state">No data available.</td></tr>';
+    if (tampingBody) tampingBody.innerHTML = '<tr><td colspan="6" class="empty-state">No data available.</td></tr>';
+}
+
+// Clear Data
+btnClear.addEventListener('click', () => {
+    curveData = [];
+    currentProjectPath = null;
+    undoStack = [];
+    redoStack = [];
+    if (typeof updateUndoRedoUI === 'function') updateUndoRedoUI();
+    clearWorkspaceDisplay(false);
+    const resetCantBtn = document.getElementById('btn-reset-cant-overrides');
+    if (resetCantBtn) resetCantBtn.style.display = 'none';
 });
 
 // Slew Math Recalculation (Exactly matches Excel)
@@ -2262,6 +2276,18 @@ if (btnRedo) btnRedo.addEventListener('click', redo);
 
 // Keyboard Shortcuts
 document.addEventListener('keydown', (e) => {
+    // Save / Open project shortcuts work globally
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (typeof saveProject === 'function') saveProject();
+        return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        if (typeof openProject === 'function') openProject();
+        return;
+    }
+
     // Check if user is typing inside an input field (we don't want to hijack standard text undo)
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     
@@ -2274,6 +2300,222 @@ document.addEventListener('keydown', (e) => {
         redo();
     }
 });
+
+// --- Save / Open Project (.crp) ---
+function buildProjectPayload() {
+    const numCompoundsEl = document.getElementById('num-compounds');
+    const numCompounds = numCompoundsEl ? (parseInt(numCompoundsEl.value) || 1) : 1;
+    const compounds = [];
+    for (let i = 0; i < numCompounds; i++) {
+        const hStart = document.getElementById(`hard-start-input-${i}`);
+        const hEnd = document.getElementById(`hard-end-input-${i}`);
+        compounds.push({
+            start: hStart ? hStart.value : '',
+            end: hEnd ? hEnd.value : ''
+        });
+    }
+
+    const activeBtn = document.querySelector('.main-tab-btn.active');
+    const activeContent = document.querySelector('.main-content-tab.active');
+
+    return {
+        formatVersion: 1,
+        savedAt: new Date().toISOString(),
+        appVersion: document.getElementById('app-version-tag')?.textContent || '',
+        config: {
+            curveNo: document.getElementById('curve-no')?.value || '',
+            curveDirection: document.getElementById('curve-direction')?.value || 'AUTO',
+            stnsBefore: document.getElementById('stns-before')?.value || '',
+            stnsCurve: document.getElementById('stns-curve')?.value || '',
+            stnsAfter: document.getElementById('stns-after')?.value || ''
+        },
+        optimizer: {
+            mode: document.getElementById('opt-mode')?.value || 'l2',
+            slewLimit: document.getElementById('slew-limit')?.value || '',
+            maxGradient: document.getElementById('max-gradient-input')?.value || '',
+            numCompounds: String(numCompounds),
+            compounds
+        },
+        kinematics: {
+            chord: document.getElementById('k-chord')?.value || '20',
+            gauge: document.getElementById('k-gauge')?.value || '1750',
+            vmax: document.getElementById('k-vmax')?.value || '110',
+            vslow: document.getElementById('k-vslow')?.value || '60',
+            maxCa: document.getElementById('k-max-ca')?.value || '165',
+            maxCd: document.getElementById('k-max-cd')?.value || '75',
+            maxCe: document.getElementById('k-max-ce')?.value || '75',
+            cantGrad: document.getElementById('k-cant-grad')?.value || '720',
+            rcaRcd: document.getElementById('k-rca-rcd')?.value || '55',
+            cantOverrides: JSON.parse(JSON.stringify(window.kCantOverrides || {}))
+        },
+        tamping: {
+            constant: document.getElementById('tamping-constant')?.value || '0.5'
+        },
+        layout: {
+            xScale: typeof xScale === 'number' ? xScale : 1.0,
+            curveFlipped: Boolean(typeof curveFlipped === 'boolean' ? curveFlipped : false)
+        },
+        activeTab: {
+            btnId: activeBtn ? activeBtn.id : 'tab-table',
+            contentId: activeContent ? activeContent.id : 'content-table'
+        },
+        curveData: curveData.map(r => ({
+            stn: r.stn,
+            exg: r.exg,
+            pro: r.pro,
+            maxIn: r.maxIn ?? '',
+            maxOut: r.maxOut ?? '',
+            locked: Boolean(r.locked)
+        }))
+    };
+}
+
+function applyProjectData(projectData) {
+    const setVal = (id, val, fallback = '') => {
+        const el = document.getElementById(id);
+        if (el) el.value = (val !== undefined && val !== null) ? val : fallback;
+    };
+
+    // 1. Restore Curve Configuration
+    const cfg = projectData.config || {};
+    setVal('curve-no', cfg.curveNo, '');
+    setVal('curve-direction', cfg.curveDirection, 'AUTO');
+    setVal('stns-before', cfg.stnsBefore, '');
+    setVal('stns-curve', cfg.stnsCurve, '');
+    setVal('stns-after', cfg.stnsAfter, '');
+
+    // 2. Restore Optimizer Settings
+    const opt = projectData.optimizer || {};
+    const optMode = opt.mode || 'l2';
+    setVal('opt-mode', optMode, 'l2');
+    setVal('slew-limit', opt.slewLimit, '');
+    setVal('max-gradient-input', opt.maxGradient, '');
+    setVal('num-compounds', opt.numCompounds, '1');
+
+    const hardGroup = document.getElementById('hard-constraints-group');
+    if (hardGroup) {
+        if (optMode === 'hard') {
+            hardGroup.classList.remove('hidden');
+            if (typeof renderCompoundInputs === 'function') renderCompoundInputs();
+            if (Array.isArray(opt.compounds)) {
+                opt.compounds.forEach((c, i) => {
+                    setVal(`hard-start-input-${i}`, c?.start, '');
+                    setVal(`hard-end-input-${i}`, c?.end, '');
+                });
+            }
+        } else {
+            hardGroup.classList.add('hidden');
+        }
+    }
+
+    // 3. Restore Kinematics Settings & Manual Cant Overrides
+    const kin = projectData.kinematics || {};
+    setVal('k-chord', kin.chord, '20');
+    setVal('k-gauge', kin.gauge, '1750');
+    setVal('k-vmax', kin.vmax, '110');
+    setVal('k-vslow', kin.vslow, '60');
+    setVal('k-max-ca', kin.maxCa, '165');
+    setVal('k-max-cd', kin.maxCd, '75');
+    setVal('k-max-ce', kin.maxCe, '75');
+    setVal('k-cant-grad', kin.cantGrad, '720');
+    setVal('k-rca-rcd', kin.rcaRcd, '55');
+    window.kCantOverrides = (kin.cantOverrides && typeof kin.cantOverrides === 'object')
+        ? JSON.parse(JSON.stringify(kin.cantOverrides))
+        : {};
+    const resetCantBtn = document.getElementById('btn-reset-cant-overrides');
+    if (resetCantBtn) {
+        resetCantBtn.style.display = Object.keys(window.kCantOverrides).length > 0 ? 'block' : 'none';
+    }
+
+    // 4. Restore Tamping Settings
+    const tamp = projectData.tamping || {};
+    setVal('tamping-constant', tamp.constant, '0.5');
+
+    // 5. Restore Curve Data Grid & Reset History
+    curveData = (projectData.curveData || []).map(r => ({
+        stn: String(r.stn ?? ''),
+        exg: Number(r.exg) || 0,
+        pro: Number(r.pro) || 0,
+        maxIn: (r.maxIn !== undefined && r.maxIn !== null) ? String(r.maxIn) : '',
+        maxOut: (r.maxOut !== undefined && r.maxOut !== null) ? String(r.maxOut) : '',
+        locked: Boolean(r.locked)
+    }));
+    undoStack = [];
+    redoStack = [];
+    updateUndoRedoUI();
+
+    if (curveData.length > 0) {
+        recalculate();
+        renderTable(); // Also triggers renderKinematics()
+        updateCharts();
+        if (typeof generateTampingData === 'function') generateTampingData();
+        btnOptimize.disabled = false;
+        btnExportExcel.disabled = false;
+    } else {
+        clearWorkspaceDisplay(true);
+    }
+
+    // 6. Restore Layout View Options after recalculate()
+    const lay = projectData.layout || {};
+    if (typeof lay.xScale === 'number' && !isNaN(lay.xScale)) {
+        xScale = lay.xScale;
+        document.querySelectorAll('.xscale-btn').forEach(btn => {
+            btn.classList.toggle('active', parseFloat(btn.dataset.scale) === xScale);
+        });
+    }
+    if (typeof lay.curveFlipped === 'boolean') {
+        curveFlipped = lay.curveFlipped;
+        const flipBtn = document.getElementById('flip-curve-btn');
+        if (flipBtn) flipBtn.classList.toggle('active', curveFlipped);
+    }
+
+    // 7. Restore Active Tab where user left off
+    const tabInfo = projectData.activeTab || {};
+    const btnId = (tabInfo.btnId && document.getElementById(tabInfo.btnId)) ? tabInfo.btnId : 'tab-table';
+    const contentId = (tabInfo.contentId && document.getElementById(tabInfo.contentId)) ? tabInfo.contentId : 'content-table';
+    switchTab(btnId, contentId);
+
+    if (optStatus) optStatus.classList.add('hidden');
+}
+
+async function saveProject() {
+    const curveNoVal = document.getElementById('curve-no')?.value.trim() || '';
+    const hasConfig = Boolean(curveNoVal || document.getElementById('stns-curve')?.value.trim());
+    if (curveData.length === 0 && !hasConfig) {
+        showToast('No project data to save.', 'error');
+        return;
+    }
+
+    const safeName = curveNoVal ? curveNoVal.replace(/[\\/:*?"<>|]/g, '_') : 'Curve_Realignment';
+    const defaultPath = currentProjectPath || `${safeName}_Project.crp`;
+    const payload = buildProjectPayload();
+    const res = await window.electronAPI.saveProject(JSON.stringify(payload, null, 2), defaultPath);
+    if (res && res.success) {
+        currentProjectPath = res.filePath;
+        showToast('Project saved successfully!', 'success');
+    } else if (res && res.error) {
+        showToast(`Save project failed: ${res.error}`, 'error');
+    }
+}
+
+async function openProject() {
+    const res = await window.electronAPI.openProject();
+    if (res && res.success && res.data) {
+        try {
+            applyProjectData(res.data);
+            currentProjectPath = res.filePath || null;
+            showToast('Project opened successfully!', 'success');
+        } catch (err) {
+            console.error('Open project error:', err);
+            showToast(`Failed to restore project: ${err.message}`, 'error');
+        }
+    } else if (res && res.error) {
+        showToast(`Open project failed: ${res.error}`, 'error');
+    }
+}
+
+if (btnSaveProject) btnSaveProject.addEventListener('click', saveProject);
+if (btnOpenProject) btnOpenProject.addEventListener('click', openProject);
 
 // --- 2. Theme Toggle ---
 let isLightMode = false;
